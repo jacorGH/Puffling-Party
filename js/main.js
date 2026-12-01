@@ -124,8 +124,8 @@ class Game {
     this.paused = true;
     if (this.mg && !this.mp) this.mg.paused = true;   // online matches keep running
     const p = $('pause');
-    p.querySelector('[data-act=quit]').classList.toggle('hidden', this.state !== 'minigame');
-    p.querySelector('[data-act=quit]').textContent = this.mp ? 'Leave Match' : this.party ? 'Quit Party' : 'Leave Minigame';
+    p.querySelector('[data-act=quit]').classList.toggle('hidden', this.state !== 'minigame' && !this.mp);
+    p.querySelector('[data-act=quit]').textContent = this.mp ? (this.state === 'world' ? 'Leave Session' : 'Leave Match') : this.party ? 'Quit Party' : 'Leave Minigame';
     p.querySelector('[data-act=mute]').textContent = `Sound: ${Audio.muted ? 'Off' : 'On'}`;
     p.classList.remove('hidden');
     UI.modal = true;
@@ -291,11 +291,12 @@ class Game {
   }
 
   async beginMP(msg, isHost) {
-    this.mp = { mode: msg.mode, ids: msg.ids, round: 0, pts: 0, oppPts: 0, isHost, seed: 0, oppFinal: null, resolver: null };
+    this.mp = { mode: msg.mode, ids: msg.ids, round: 0, pts: 0, oppPts: 0, isHost, seed: 0, oppFinal: null, resolver: null, roam: !!msg.roam, last: null };
     Lobby.hide(); this.busy = true;
     await UI.wipe(() => {
       $('title').classList.add('hidden'); UI.hideResults();
       if (this.mg) { this.mg.dispose(); this.mg = null; }
+      UI.closeDialog(); this.world.buddyOn(null);
       this.state = 'title'; this.world.exit(); Input.setMode('none'); Audio.music('world');
     });
     this.busy = false;
@@ -307,7 +308,7 @@ class Game {
     const m = this.mp; if (!m) return;
     const info = MINIGAMES[m.ids[m.round]];
     UI.results({
-      title: `Round ${m.round + 1} of ${PARTY_ROUNDS}`, sub: info.title,
+      title: m.ids.length > 1 ? `Round ${m.round + 1} of ${m.ids.length}` : "Let's play!", sub: info.title,
       reward: `<span class="bigstar" style="animation:none">${info.icon}</span>${m.mode === 'coop' ? '🤝 Work together to win!' : '⚔️ Beat your friend!'}`,
       buttons: [{ label: 'Leave', cb: () => this.leaveMP(true) }],
     });
@@ -342,7 +343,10 @@ class Game {
     const m = this.mp;
     switch (msg && msg.t) {
       case 'hello': this.oppLook = msg.look; break;
-      case 'start': Lobby.active && this.beginMP(msg, false); break;
+      case 'start': if (Lobby.active || this.mp) this.beginMP(msg, this.mp ? this.mp.isHost : false); break;
+      case 'roam': if (m) this.enterRoam(); break;
+      case 'back': if (m) this.mpBackToWorld(); break;
+      case 'w': this.world.onNet(msg); break;
       case 'go': if (m) this.mpGo(msg.i, msg.seed); break;
       case 'intro': if (m) this.mpToIntro(msg.i); break;
       case 'over': if (m) this.mpOver(); break;
@@ -358,6 +362,7 @@ class Game {
   mpFinish(result) {
     const m = this.mp; if (!m) return;
     if (this.mg) this.mg.paused = true;
+    m.last = result;
     const vs = m.mode === 'vs';
     const pts = result.win ? 3 : (vs && result.tie ? 1 : 0);
     const opp = vs ? (result.win ? 0 : result.tie ? 1 : 3) : pts;
@@ -365,12 +370,13 @@ class Game {
     if (result.win) setTimeout(() => Audio.sfx('star'), 300);
     UI.results({
       title: result.title, sub: result.sub,
-      reward: `${pts ? '⭐'.repeat(pts) : '—'}<br>${vs ? `You ${m.pts} · Friend ${m.oppPts}` : `Team points: ${m.pts}`}<div style="font-size:14px;margin-top:6px;opacity:.7">Next round starting…</div>`,
+      reward: `${pts ? '⭐'.repeat(pts) : '—'}<br>${vs ? `You ${m.pts} · Friend ${m.oppPts}` : `Team points: ${m.pts}`}<div style="font-size:14px;margin-top:6px;opacity:.7">${m.roam ? 'Heading back to the world…' : m.round >= m.ids.length ? 'Wrapping up…' : 'Next round starting…'}</div>`,
       buttons: [{ label: 'Leave', cb: () => this.leaveMP(true) }],
     });
     if (m.isHost) setTimeout(() => {
       if (this.mp !== m || !Net.connected) return;
-      if (m.round >= PARTY_ROUNDS) { Net.send({ t: 'over' }); this.mpOver(); }
+      if (m.roam) { Net.send({ t: 'back' }); this.mpBackToWorld(); }
+      else if (m.round >= m.ids.length) { Net.send({ t: 'over' }); this.mpOver(); }
       else { Net.send({ t: 'intro', i: m.round }); this.mpToIntro(m.round); setTimeout(() => this.hostGo(), 3200); }
     }, 5200);
   }
@@ -389,15 +395,90 @@ class Game {
     const title = vs ? (m.pts > m.oppPts ? 'You win the match! 👑' : m.pts < m.oppPts ? 'Your friend wins!' : "It's a draw!") : (m.pts >= 6 ? 'Dream Team! 👑' : m.pts >= 3 ? 'Nice teamwork!' : 'Good try, team!');
     if (!vs || m.pts >= m.oppPts) { UI.confetti(60); Audio.sfx('win'); } else Audio.sfx('lose');
     UI.results({
-      title, sub: vs ? `${m.pts} to ${m.oppPts}` : `${m.pts} of ${PARTY_ROUNDS * 3} team points`,
+      title, sub: vs ? `${m.pts} to ${m.oppPts}` : `${m.pts} of ${m.ids.length * 3} team points`,
       reward: `+${coins} coins`,
-      buttons: [{ label: 'Main menu', primary: true, cb: () => this.leaveMP(true) }],
+      buttons: [{ label: 'Keep playing', primary: true, cb: () => this.mpHub() }, { label: 'Leave', cb: () => this.leaveMP(true) }],
     });
+  }
+
+  // Session menu: the host chooses what the pair does next; the guest waits.
+  mpHub() {
+    const m = this.mp; if (!m) return;
+    if (!m.isHost) {
+      UI.results({ title: 'Waiting for the host…', sub: 'They are picking what to play next.', reward: '🎈', buttons: [{ label: 'Leave', cb: () => this.leaveMP(true) }] });
+      return;
+    }
+    const coop = m.mode === 'coop';
+    UI.results({
+      title: 'What next?', sub: coop ? 'Keep teaming up!' : 'Keep the rivalry going!', reward: '',
+      buttons: [
+        { label: '🎲 Random 3-game set', primary: true, cb: () => this.hostStart(m.mode) },
+        { label: '🎮 Pick a game', cb: () => this.mpPick() },
+        ...(coop ? [{ label: '🌍 Roam the world together', cb: () => { Net.send({ t: 'roam' }); this.enterRoam(); } }] : []),
+        { label: 'Leave', cb: () => this.leaveMP(true) },
+      ],
+    });
+  }
+
+  mpPick() {
+    const m = this.mp; if (!m) return;
+    const pool = m.mode === 'coop' ? MP_COOP : MP_VS;
+    UI.results({
+      title: 'Pick a game', sub: '', reward: '',
+      buttons: [
+        ...pool.map(id => ({ label: `${MINIGAMES[id].icon} ${MINIGAMES[id].title}`, cb: () => this.hostStartOne(id) })),
+        { label: 'Back', cb: () => this.mpHub() },
+      ],
+    });
+  }
+
+  hostStartOne(id, roam = false) {
+    if (!Net.connected || !this.mp) return;
+    const msg = { t: 'start', mode: this.mp.mode, ids: [id], roam };
+    Net.send(msg); this.beginMP(msg, this.mp.isHost);
+  }
+
+  // Co-op roam: both players walk the overworld together; talking to a game host starts it for both.
+  async enterRoam() {
+    const m = this.mp; if (!m || this.busy) return;
+    m.roam = true; this.busy = true;
+    await UI.wipe(() => {
+      UI.hideResults(); UI.closeDialog();
+      if (this.mg) { this.mg.dispose(); this.mg = null; }
+      $('title').classList.add('hidden');
+      this.state = 'world'; this.world.enter({ x: m.isHost ? -1.5 : 1.5, z: 9, yaw: 0 }); this.world.buddyOn(this.oppLook || Save.data.look);
+      this.resize();
+    });
+    this.busy = false;
+    UI.toast('Roaming together! Talk to a game host to play 🤝', 3500);
+  }
+
+  roamPlay(id) {
+    const m = this.mp; if (!m || !Net.connected) return;
+    const msg = { t: 'start', mode: m.mode, ids: [id], roam: true };
+    Net.send(msg); this.beginMP(msg, m.isHost);
+  }
+
+  async mpBackToWorld() {
+    const m = this.mp; if (!m) return;
+    const id = m.ids[0], r = m.last, coins = m.pts * 3;
+    this.busy = true;
+    await UI.wipe(() => {
+      UI.hideResults(); UI.closeDialog();
+      if (this.mg) { this.mg.dispose(); this.mg = null; }
+      this.state = 'world'; this.world.enter(this.world.spawnFor(id)); this.world.buddyOn(this.oppLook || Save.data.look);
+      this.resize();
+    });
+    this.busy = false;
+    Save.addCoins(coins);
+    if (r && r.win && Save.giveStar(id)) { this.world.refreshGates(true); UI.toast(`⭐ ${Save.starCount()}/${TOTAL_STARS} stars!`); }
+    else UI.toast(`+${coins} coins`);
+    UI.setHud({ stars: Save.starCount(), coins: Save.data.coins });
   }
 
   leaveMP(notify) {
     if (notify && Net.connected) Net.send({ t: 'bye' });
-    Net.close(); Lobby.hide(); this.mp = null; this.oppLook = null;
+    Net.close(); Lobby.hide(); this.mp = null; this.oppLook = null; this.world.buddyOn(null); UI.closeDialog();
     UI.hideResults(); $('pause').classList.add('hidden'); this.paused = false;
     const go = () => { if (this.busy) return setTimeout(go, 200); this.toTitle(); };
     go();

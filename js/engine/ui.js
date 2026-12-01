@@ -105,6 +105,8 @@ export const UI = {
     r.querySelector('.card').classList.remove('pop'); void r.offsetWidth; r.querySelector('.card').classList.add('pop');
   },
 
+  closeDialog() { const d = $('dialog'); d.classList.add('hidden'); d.onpointerup = null; },
+
   hideResults() { $('results').classList.add('hidden'); this.modal = false; },
 
   // real pixel values of the iPhone notch / home-bar insets

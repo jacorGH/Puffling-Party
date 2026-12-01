@@ -41,7 +41,7 @@ export class Overworld {
     this.scene.background = new THREE.Color(0xbfe9ff);
     this.scene.fog = new THREE.Fog(0xbfe9ff, 70, 170);
     this.camera = new THREE.PerspectiveCamera(50, 1, 0.1, 400);
-    this.t = 0;
+    this.t = 0; this.buddy = null; this.bt = { x: 0, z: 0, r: 0, a: 0, m: 0 }; this.netT = 0;
     this.obstacles = [];     // {x,z,r,active}
     this.interactables = []; // {x,z,r,label,y,fn,npc}
     this.coins = [];
@@ -374,7 +374,7 @@ export class Overworld {
       name: info.host,
       pages: won ? [info.rematch] : info.intro,
       choices: [
-        { label: won ? 'Rematch!' : "Let's play!", primary: true, cb: () => this.game.startMinigame(id) },
+        { label: won ? 'Rematch!' : "Let's play!", primary: true, cb: () => (this.game.mp && this.game.mp.roam) ? this.game.roamPlay(id) : this.game.startMinigame(id) },
         { label: 'Later', cb: () => {} },
       ],
     });
@@ -421,6 +421,29 @@ export class Overworld {
       ] });
       Audio.sfx('win');
     } else UI.dialog({ name: 'Star Castle', pages: ['The doors are sealed by starlight…', `Bring all ${TOTAL_STARS} stars to open them.`] });
+  }
+
+  // ---------------------------------------------------------------- online buddy (co-op roam)
+  buddyOn(look) {
+    if (this.buddy) { this.scene.remove(this.buddy); this.buddy = null; }
+    if (!look) return;
+    this.buddy = makePuffling(lookOpts(look));
+    this.buddy.position.set(0, 0, 10); this.bt = { x: 0, z: 10, r: 0, a: 0, m: 0 };
+    this.scene.add(this.buddy);
+  }
+  onNet(m) { if (m.t === 'w') this.bt = { x: m.x, z: m.z, r: m.r, a: m.a, m: m.m }; }
+  updateBuddy(dt, hs) {
+    const g = this.game;
+    if (!this.buddy || !g.mp || !g.mp.roam || g.state !== 'world') return;
+    const B = this.buddy, T = this.bt, k = 1 - Math.exp(-12 * dt);
+    B.position.x += (T.x - B.position.x) * k; B.position.z += (T.z - B.position.z) * k;
+    B.rotation.y = lerpAngle(B.rotation.y, T.r, k);
+    B.userData.animate(this.t, T.m, T.a, dt);
+    this.netT -= dt;
+    if (this.netT <= 0 && g.net.connected) {
+      this.netT = 0.1; const P = this.player.position;
+      g.net.send({ t: 'w', x: +P.x.toFixed(2), z: +P.z.toFixed(2), r: +this.player.rotation.y.toFixed(2), a: +this.airY.toFixed(2), m: +(hs / SPEED).toFixed(2) });
+    }
   }
 
   // ---------------------------------------------------------------- lifecycle
@@ -525,6 +548,7 @@ export class Overworld {
       if (this.airY <= 0) { this.airY = 0; this.vy = 0; this.grounded = true; this.player.userData.land(); Audio.sfx('land'); this.puff(P.x, 0.1, P.z, 0xffffff, 6, 2.6); }
     }
     this.player.userData.animate(this.t, hs / SPEED, this.airY, dt);
+    this.updateBuddy(dt, hs);
     this.dust -= dt;
     if (hs > 7.5 && this.grounded && this.dust <= 0) { this.dust = 0.09; this.puff(P.x, 0.08, P.z, 0xffffff, 1, 0.8, 0.6); }
 

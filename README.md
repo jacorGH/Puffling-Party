@@ -67,13 +67,17 @@ Rules per game:
 - **Speedway:** your friend's kart replaces Taffy. VS: best time wins. Co-op: your two places must sum to 4 or less.
 - **Bumper Bowl:** host simulates, guest sends input. VS: last human standing. Co-op: knock out all the CPUs.
 
+After the 3 rounds, tap **Keep playing**. The host can start another random set, **pick any single game**, or (Co-op) **Roam the world together**.
+
+Roaming: both Pufflings appear in the overworld. Either of you can talk to a game host (Blockbun is VS-only, so the four co-op games) and the match starts for both. A co-op win earns the team ⭐ on each phone, which opens gates as normal. Pause > Leave Session ends it.
+
 Notes and limits:
 - Uses PeerJS (public broker) with STUN only, no TURN. Strict or carrier NATs can fail to connect; try Wi-Fi on one side.
 - Online matches don't pause. The pause menu only offers Leave Match.
-- Online play is minigame-based. Roaming the overworld together is not implemented.
+- Online games are all open from the start; only the overworld gates use each player's own stars.
 
 Code map: `js/net/net.js` (PeerJS wrapper), `js/net/lobby.js` (lobby UI), `main.js` (`mp*` flow), and each game's `onNet(msg)`.
 
 ## Roadmap
-1. **Co-op overworld:** a second Puffling roaming together, shared progress, two-player pressure-pad puzzles.
+1. **Shared save progress** and two-player pressure-pad puzzles in the overworld.
 2. **3-4 player rooms** and a TURN server option for strict NATs.
