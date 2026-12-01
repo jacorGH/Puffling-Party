@@ -123,20 +123,28 @@ class Game {
     });
   }
 
-  pause() {
-    if (this.paused || this.busy) return;
+  // In online minigames a pause freezes both players; either one can resume.
+  pause(remote = false) {
+    if (this.paused || (this.busy && !remote)) return;
     this.paused = true;
-    if (this.mg && !this.mp) this.mg.paused = true;   // online matches keep running
+    const sync = this.mp && this.state === 'minigame' && this.mg;
+    if (this.mg && (!this.mp || sync)) this.mg.paused = true;
+    if (sync && !remote) Net.send({ t: 'pause' });
     const p = $('pause');
+    p.querySelector('.res-title').textContent = remote ? 'Friend paused' : 'Paused';
     p.querySelector('[data-act=quit]').classList.toggle('hidden', this.state !== 'minigame' && !this.mp);
     p.querySelector('[data-act=quit]').textContent = this.mp ? (this.state === 'world' ? 'Leave Session' : 'Leave Match') : this.party ? 'Quit Party' : 'Leave Minigame';
+    p.querySelector('[data-act=reset]').classList.toggle('hidden', !!this.mp);
     p.querySelector('[data-act=mute]').textContent = `Sound: ${Audio.muted ? 'Off' : 'On'}`;
     p.classList.remove('hidden');
     UI.modal = true;
   }
-  resume() {
+  resume(remote = false) {
+    if (!this.paused) return;
+    const sync = this.mp && this.state === 'minigame' && this.mg;
     this.paused = false; if (this.mg) this.mg.paused = false;
     $('pause').classList.add('hidden'); UI.modal = false;
+    if (sync && !remote) Net.send({ t: 'resume' });
     Input.reset();
   }
 
@@ -328,7 +336,7 @@ class Game {
     UI.results({
       title: m.ids.length > 1 ? `Round ${m.round + 1} of ${m.ids.length}` : "Let's play!", sub: info.title,
       reward: `<span class="bigstar" style="animation:none">${info.icon}</span>${m.mode === 'coop' ? '🤝 Work together to win!' : '⚔️ Beat your friend!'}`,
-      buttons: [{ label: 'Leave', keep: true, cb: () => this.confirmLeave() }],
+      buttons: [],
     });
   }
 
@@ -367,6 +375,9 @@ class Game {
         break;
       case 'roam': if (m) this.enterRoam(); break;
       case 'back': if (m) this.mpBackToWorld(); break;
+      case 'pause': if (m && this.state === 'minigame') this.pause(true); break;
+      case 'resume': if (m) this.resume(true); break;
+      case 'vote': if (m && m.voteOpen) { m.oppVote = msg.v; this.renderVote(); this.maybeResolve(); } break;
       case 'prog': this.mergeStars(msg.stars); break;
       case 'w': case 'em': this.world.onNet(msg); break;
       case 'go': if (m) this.mpGo(msg.i, msg.seed); break;
@@ -393,7 +404,7 @@ class Game {
     UI.results({
       title: result.title, sub: result.sub,
       reward: `${pts ? '⭐'.repeat(pts) : '—'}<br>${vs ? `You ${m.pts} · Friend ${m.oppPts}` : `Team points: ${m.pts}`}<div style="font-size:14px;margin-top:6px;opacity:.7">${m.roam ? 'Heading back to the world…' : m.round >= m.ids.length ? 'Wrapping up…' : 'Next round starting…'}</div>`,
-      buttons: [{ label: 'Leave', keep: true, cb: () => this.confirmLeave() }],
+      buttons: [],
     });
     if (m.isHost) setTimeout(() => {
       if (this.mp !== m || !Net.connected) return;
@@ -414,44 +425,61 @@ class Game {
     const m = this.mp; if (!m) return;
     await UI.wipe(() => { if (this.mg) { this.mg.dispose(); this.mg = null; } this.state = 'title'; Input.setMode('none'); Audio.music('world'); });
     const vs = m.mode === 'vs', coins = m.pts * 3; Save.addCoins(coins);
+    if (m.ids.length === 1) { this.mpVote(); return; }   // single game: its own result screen already showed
     const title = vs ? (m.pts > m.oppPts ? 'You win the match! 👑' : m.pts < m.oppPts ? 'Your friend wins!' : "It's a draw!") : (m.pts >= 6 ? 'Dream Team! 👑' : m.pts >= 3 ? 'Nice teamwork!' : 'Good try, team!');
     if (!vs || m.pts >= m.oppPts) { UI.confetti(60); Audio.sfx('win'); } else Audio.sfx('lose');
     UI.results({
       title, sub: vs ? `${m.pts} to ${m.oppPts}` : `${m.pts} of ${m.ids.length * 3} team points`,
-      reward: `+${coins} coins`,
-      buttons: [{ label: 'Keep playing', primary: true, cb: () => this.mpHub() }, { label: 'Leave', keep: true, cb: () => this.confirmLeave() }],
+      reward: `+${coins} coins<div style="font-size:14px;margin-top:6px;opacity:.7">Vote for what's next…</div>`,
+      buttons: [],
     });
+    setTimeout(() => { if (this.mp === m) this.mpVote(); }, 4500);
   }
 
-  // Session menu: the host chooses what the pair does next; the guest waits.
-  mpHub() {
+  // The session just keeps going: both players vote for what to play next (ties are random, 15s auto-pick).
+  mpVote() {
     const m = this.mp; if (!m) return;
-    if (!m.isHost) {
-      UI.results({ title: 'Waiting for the host…', sub: 'They are picking what to play next.', reward: '🎈', buttons: [{ label: 'Leave', keep: true, cb: () => this.confirmLeave() }] });
-      return;
-    }
-    const coop = m.mode === 'coop';
+    const pool = m.mode === 'coop' ? MP_COOP : MP_VS;
+    m.myVote = null; m.oppVote = null; m.voteOpen = true;
+    m.voteOpts = [
+      { id: 'set', label: '🎲 Random 3-game set' },
+      ...pool.map(id => ({ id, label: `${MINIGAMES[id].icon} ${MINIGAMES[id].title}` })),
+      ...(m.mode === 'coop' ? [{ id: 'roam', label: '🌍 Roam the world together' }] : []),
+    ];
+    this.renderVote();
+    if (m.isHost) setTimeout(() => this.hostResolve(m), 15000);
+  }
+
+  renderVote() {
+    const m = this.mp; if (!m || !m.voteOpen) return;
+    const name = id => (m.voteOpts.find(o => o.id === id) || {}).label || '';
     UI.results({
-      title: 'What next?', sub: coop ? 'Keep teaming up!' : 'Keep the rivalry going!', reward: '',
+      title: 'What should we play?',
+      sub: m.myVote ? `You: ${name(m.myVote).replace(/^\S+\s/, '')} · Friend: ${m.oppVote ? 'voted ✔' : 'thinking…'}` : 'Tap to vote. Ties pick randomly, and it auto-picks in 15 seconds.',
+      reward: '',
       buttons: [
-        { label: '🎲 Random 3-game set', primary: true, cb: () => this.hostStart(m.mode) },
-        { label: '🎮 Pick a game', cb: () => this.mpPick() },
-        ...(coop ? [{ label: '🌍 Roam the world together', cb: () => { Net.send({ t: 'roam' }); this.enterRoam(); } }] : []),
+        ...m.voteOpts.map(o => ({ label: (m.myVote === o.id ? '✔ ' : '') + o.label, primary: m.myVote === o.id, keep: true, cb: () => this.castVote(o.id) })),
         { label: 'Leave', keep: true, cb: () => this.confirmLeave() },
       ],
     });
   }
 
-  mpPick() {
-    const m = this.mp; if (!m) return;
-    const pool = m.mode === 'coop' ? MP_COOP : MP_VS;
-    UI.results({
-      title: 'Pick a game', sub: '', reward: '',
-      buttons: [
-        ...pool.map(id => ({ label: `${MINIGAMES[id].icon} ${MINIGAMES[id].title}`, cb: () => this.hostStartOne(id) })),
-        { label: 'Back', cb: () => this.mpHub() },
-      ],
-    });
+  castVote(id) {
+    const m = this.mp; if (!m || !m.voteOpen) return;
+    m.myVote = id; Net.send({ t: 'vote', v: id });
+    this.renderVote(); this.maybeResolve();
+  }
+
+  maybeResolve() { const m = this.mp; if (m && m.isHost && m.myVote && m.oppVote) this.hostResolve(m); }
+
+  hostResolve(m) {
+    if (this.mp !== m || !m.voteOpen || !Net.connected) return;
+    m.voteOpen = false;
+    const votes = [m.myVote, m.oppVote].filter(Boolean);
+    const pick = votes.length ? votes[Math.floor(Math.random() * votes.length)] : 'set';
+    if (pick === 'set') this.hostStart(m.mode);
+    else if (pick === 'roam') { Net.send({ t: 'roam' }); this.enterRoam(); }
+    else this.hostStartOne(pick);
   }
 
   hostStartOne(id, roam = false) {
