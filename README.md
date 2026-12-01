@@ -56,7 +56,7 @@ Create a class with `start()`, `update(dt)`, `render(renderer)`, `resize(w,h)`, 
 
 ## Online Co-op and Versus (P2P)
 Two players, any two devices. From the title screen tap **Co-op** or **Versus**:
-1. One player taps **Create room** and reads out the 4-letter code.
+1. One player taps **Create room**, then **Text invite** to send the code plus a game link by Messages (or reads out the 4-letter code). Opening the link joins the room automatically.
 2. The other taps **Join room** and types it in.
 3. The host's game picks a 3-round playlist and both phones play it together. Win a round = 3 pts, tie = 1 (Versus), loss = 0. Points turn into coins at the end.
 

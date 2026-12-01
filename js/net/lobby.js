@@ -54,12 +54,31 @@ export const Lobby = {
         code,
         buttons: [
           ...(connected ? [{ label: `Start ${MODE_LABEL[this.mode]} match`, primary: true, cb: () => this.onStart && this.onStart(this.mode) }] : []),
+          ...(!connected ? [{ label: '💬 Text invite', primary: true, cb: () => this.invite(code) }] : []),
           { label: 'Cancel', cb: () => this.exit() },
         ],
       });
       show(false);
       Net.onjoin = () => { Audio.sfx('unlock'); show(true); };
     } catch (e) { this.error(e); }
+  },
+
+  inviteLink(code) {
+    const base = location.href.split('#')[0].split('?')[0];
+    return `${base}?join=${code}&mode=${this.mode}`;
+  },
+
+  // Opens the share sheet (or the Messages app) with the room code and the game link.
+  async invite(code) {
+    const text = `Join my Puffling Party room! Code: ${code}\n${this.inviteLink(code)}`;
+    try { if (navigator.share) { await navigator.share({ text }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+    location.href = 'sms:?&body=' + encodeURIComponent(text);
+  },
+
+  // Called when the page was opened from an invite link.
+  autoJoin(mode, code) {
+    this.mode = mode; this.active = true; $('lobby').classList.remove('hidden');
+    $('lobbyInput').value = code; this.doJoin();
   },
 
   joinRoom() {

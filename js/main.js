@@ -66,6 +66,7 @@ class Game {
     addEventListener('resize', () => this.resize());
     this.resize();
     this.wireUI();
+    this.checkInvite();
     this.setLoadingText();
     requestAnimationFrame(t => this.loop(t));
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
@@ -266,6 +267,16 @@ class Game {
 
 
   // ---------------------------------------------------------------- online (P2P) matches
+  // Opened from a texted invite link (?join=CODE&mode=vs|coop): connect straight away.
+  checkInvite() {
+    const q = new URLSearchParams(location.search), code = (q.get('join') || '').toUpperCase();
+    if (code.length !== 4) return;
+    const mode = q.get('mode') === 'coop' ? 'coop' : 'vs';
+    history.replaceState(null, '', location.pathname);
+    Audio.unlock(); Lobby.onStart = m => this.hostStart(m); Lobby.onExit = () => {};
+    Lobby.autoJoin(mode, code);
+  }
+
   openLobby(mode) {
     if (this.busy) return;
     Audio.unlock(); Audio.sfx('click');
