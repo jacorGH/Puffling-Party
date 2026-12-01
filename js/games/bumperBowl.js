@@ -4,6 +4,8 @@ import { PAL, toon, GEO, mesh, setupLights, makePuffling, makeCloud, lerpAngle, 
 import { Input } from '../engine/input.js';
 import { Audio } from '../engine/audio.js';
 import { UI } from '../engine/ui.js';
+import { Save } from '../engine/save.js';
+import { lookOpts } from '../engine/shop.js';
 
 const S = 1.5, R = 6.6;
 const FIGHTERS = [
@@ -59,7 +61,7 @@ export class BumperBowl {
     // fighters
     const starts = [[0, 3.2], [3.2, 0], [0, -3.2], [-3.2, 0]];
     this.fighters = FIGHTERS.map((def, i) => {
-      const m = makePuffling({ color: def.head, accent: def.body, hat: def.hat || null, hatColor: def.hatColor || PAL.hot, ears: def.ears || 'round' });
+      const m = makePuffling(def.human ? lookOpts(Save.data.look) : { color: def.head, accent: def.body, hat: def.hat || null, hatColor: def.hatColor || PAL.hot, ears: def.ears || 'round' });
       m.scale.setScalar(1.05);
       const [x, z] = starts[i]; m.position.set(x, 0, z); m.rotation.y = Math.atan2(-x, -z); sc.add(m);
       return { def, mesh: m, human: !!def.human, x, z, vx: 0, vz: 0, y: 0, vy: 0, alive: true, falling: false, dashT: 0, dashCd: 0.5, kbT: 0, big: 0, place: 0, tgt: null, retarget: 0, wob: this.rnd() * 6, speed: 0 };
@@ -285,7 +287,7 @@ export class BumperBowl {
     if (left.length === 1 && left[0].human) {
       this.over = true; Audio.sfx('win');
       setTimeout(() => { this.banner('Last Puff Standing!'); }, 300);
-      setTimeout(() => this.game.finish({ win: true, place: 1, title: 'You Win!', sub: `Last puff standing after ${Math.floor(this.t)}s!` }), 1700);
+      setTimeout(() => this.game.finish({ win: true, place: 1, stat: { key: 'arena', value: Math.floor(this.t), label: 'survival', text: `${Math.floor(this.t)}s` }, title: 'You Win!', sub: `Last puff standing after ${Math.floor(this.t)}s!` }), 1700);
     }
   }
 

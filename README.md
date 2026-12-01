@@ -12,18 +12,23 @@ Three.js (r160) and the Fredoka font come from CDNs, so the first load needs int
 ## World: Sugarplum Meadow
 | Island | Gate | Inside |
 |---|---|---|
-| Sugarplum Meadow (hub) | — | Mayor Puffington (hints), **Flower Lock** puzzle ⭐ |
+| Sugarplum Meadow (hub) | — | Mayor Puffington (hints), **Flower Lock** puzzle ⭐, **Bea's Boutique** |
 | Puzzle Garden (NE) | open | **Block Battle** with Blockbun ⭐ |
 | Sprinkle Speedway (W) | ⭐ 1 | **Speedway** with Zoomi ⭐ |
 | Bumper Bowl (SE) | ⭐ 2 | **Bumper Bowl** with Bumbo ⭐ |
-| Star Castle (N) | ⭐ 4 | Ending (for now) |
+| Cupcake Cove (SW) | ⭐ 3 | **Cupcake Catch** with Sprinkles ⭐ |
+| Sky Hop Hills (S) | ⭐ 4 | **Sky Hop** with Hoppy ⭐ |
+| Star Castle (N) | ⭐ 6 | Ending (for now) |
 
-There are also 24 coins to find. Progress saves to `localStorage`.
+There are 32 coins to find, a minimap in the corner, butterflies, dust puffs and sparkles. Coins buy hats and fur colors at the Boutique, and your outfit shows up in every minigame. Progress saves to `localStorage`.
 
 ## Minigames
-- **Block Battle**: falling-block puzzle combat. Clearing 2/3/4 lines sends 1/2/4 junk rows to your rival, and combos add more. Tap the board to rotate, swipe to slide, flick down to hard drop. On-screen buttons work too.
-- **Sprinkle Speedway**: a 3-lap kart race against 3 CPUs. The kart auto-accelerates and the stick steers. Drive through `?` gift boxes for 🍬 Sugar Rush (boost), 🍮 Jelly Blob (trap), or ⭐ Star Puff (homing). Boost pads give a free burst.
-- **Bumper Bowl**: last puff standing on a crumbling floor. Ⓐ dashes. Flashing tiles are about to fall. A 🍓 Big Berry makes you heavy for a few seconds.
+- **Block Battle**: falling-block puzzle combat. Clearing 2/3/4 lines sends 1/2/4 junk rows to your rival, and combos add more. Tap to rotate, swipe to slide, flick down to hard drop.
+- **Sprinkle Speedway**: 3-lap kart race vs 3 CPUs. The stick steers, `?` boxes give 🍬 boost / 🍮 jelly trap / ⭐ homing puff.
+- **Bumper Bowl**: last puff standing on a crumbling floor. Ⓐ dashes, 🍓 makes you heavy.
+- **Cupcake Catch**: drag the basket for 45 s, catch treats, dodge 🥦 and 🍋, chain catches for x2/x3 combos. Beat Sprinkles' score.
+- **Sky Hop**: lane runner. Swipe left/right for lanes, swipe up or tap to jump, 3 hearts, ❤️ pickups, coins. Reach the finish line.
+- **Party Mode** (title screen): 3 random minigames in a row, 3 points for a win (2 for 2nd and 1 for 3rd in race and bowl), coins at the end. Best score is saved.
 
 ## Controls
 - **Touch:** floating joystick (left half of the screen), Ⓐ = jump/talk/action, Ⓑ = run.
@@ -38,14 +43,16 @@ js/engine/input.js    joystick/buttons/keyboard → Input.move / down / pressed 
 js/engine/audio.js    WebAudio synth SFX + chiptune loops (no audio files)
 js/engine/toon.js     palette, cel-shaded materials, makePuffling() character builder, props
 js/engine/ui.js       dialog typewriter, toasts, wipe transitions, countdown, results
-js/engine/save.js     localStorage save
+js/engine/save.js     localStorage save (stars, coins, outfits, best scores)
+js/engine/shop.js     boutique items + outfit options used by every game
+sw.js                 offline cache (game files network-first so pushes always win)
 js/world/overworld.js islands, bridges, star gates, NPCs, coins, Flower Lock puzzle
 js/games/blockCore.js pure deterministic block rules + CPU brain (no DOM)
-js/games/blockBattle.js / speedway.js / bumperBowl.js
+js/games/blockBattle.js / speedway.js / bumperBowl.js / cupcakeCatch.js / skyHop.js
 ```
 
 ### Adding a minigame
-Create a class with `start()`, `update(dt)`, `render(renderer)`, `resize(w,h)`, `dispose()`, `uses3D` and `paused`. When the match ends, call `this.game.finish({ win, title, sub })`. Register it in `MINIGAMES` in `main.js`, then give an NPC `fn: () => this.talkGame('<id>')` in the overworld.
+Create a class with `start()`, `update(dt)`, `render(renderer)`, `resize(w,h)`, `dispose()`, `uses3D` and `paused`. When the match ends, call `this.game.finish({ win, title, sub })`. A result can include `stat` (best-score tracking) and `bonusCoins`. Register it in `MINIGAMES` in `main.js` (Party Mode picks it up automatically), then add an island and give an NPC `fn: () => this.talkGame('<id>')` in the overworld.
 
 ## Roadmap: P2P Co-op and Versus
 The code is already set up for this:

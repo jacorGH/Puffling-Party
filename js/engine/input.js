@@ -67,7 +67,7 @@ export const Input = {
     addEventListener('blur', () => { this._keys.clear(); this.down.a = this.down.b = false; });
 
     // Stop iOS rubber-banding / double-tap zoom
-    document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+    document.addEventListener('touchmove', e => { if (e.target.closest && e.target.closest('.scroll')) return; e.preventDefault(); }, { passive: false });
     document.addEventListener('dblclick', e => e.preventDefault());
     document.addEventListener('gesturestart', e => e.preventDefault());
   },

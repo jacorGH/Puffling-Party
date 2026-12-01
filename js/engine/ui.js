@@ -115,5 +115,16 @@ export const UI = {
     d.remove(); return r;
   },
 
+  confetti(n = 46) {
+    const cols = ['#ff5fa2', '#ffcf3f', '#7fd4ff', '#8ff0cf', '#c39bff', '#ffa3cf'];
+    for (let i = 0; i < n; i++) {
+      const c = document.createElement('i'); c.className = 'confetti';
+      c.style.left = Math.random() * 100 + 'vw'; c.style.background = cols[i % cols.length];
+      c.style.animationDuration = 1.6 + Math.random() * 1.6 + 's'; c.style.animationDelay = Math.random() * 0.4 + 's';
+      c.style.width = c.style.height = 6 + Math.random() * 8 + 'px'; c.style.borderRadius = Math.random() < 0.5 ? '50%' : '2px';
+      document.body.appendChild(c); setTimeout(() => c.remove(), 3800);
+    }
+  },
+
   ordinal(n) { return n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th'); },
 };

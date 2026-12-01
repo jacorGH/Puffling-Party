@@ -9,6 +9,7 @@ import { Input } from '../engine/input.js';
 import { Audio } from '../engine/audio.js';
 import { Save } from '../engine/save.js';
 import { UI } from '../engine/ui.js';
+import { lookOpts, openShop } from '../engine/shop.js';
 
 export const ISLANDS = {
   hub:    { x: 0,   z: 0,   r: 16, top: PAL.mint,   name: 'Sugarplum Meadow' },
@@ -16,18 +17,22 @@ export const ISLANDS = {
   racer:  { x: -31, z: -16, r: 11, top: PAL.peach,  name: 'Sprinkle Speedway' },
   arena:  { x: 27,  z: 24,  r: 10, top: PAL.sky,    name: 'Bumper Bowl' },
   castle: { x: 0,   z: -44, r: 11, top: PAL.butter, name: 'Star Castle' },
+  catch:  { x: -24, z: 32,  r: 10, top: PAL.pink,   name: 'Cupcake Cove' },
+  hop:    { x: 0,   z: 42,  r: 10, top: PAL.lime,   name: 'Sky Hop Hills' },
 };
 const BRIDGES = [
   { id: 'b-puzzle', from: 'hub', to: 'puzzle', need: 0 },
   { id: 'b-racer',  from: 'hub', to: 'racer',  need: 1 },
   { id: 'b-arena',  from: 'hub', to: 'arena',  need: 2 },
-  { id: 'b-castle', from: 'hub', to: 'castle', need: 4 },
+  { id: 'b-catch',  from: 'hub', to: 'catch',  need: 3 },
+  { id: 'b-hop',    from: 'hub', to: 'hop',    need: 4 },
+  { id: 'b-castle', from: 'hub', to: 'castle', need: 6 },
 ];
-export const TOTAL_STARS = 4;
+export const TOTAL_STARS = 6;
 const BW = 2.2;        // bridge half width
 const PR = 0.45;       // player radius
 const SPEED = 6, RUN = 9.5, GRAV = 24, JUMP = 8.5;
-const PADS_CENTER = { x: -8, z: 5 };
+const PADS_CENTER = { x: -5, z: -9 };
 
 export class Overworld {
   constructor(game) {
@@ -46,6 +51,8 @@ export class Overworld {
     this.camTarget = new THREE.Vector3();
     this.near = null;
     this._v = new THREE.Vector3();
+    this.dust = 0; this.orbit = 0.4; this.shop = 0; this.shopOpen = false; this.mapT = 0;
+    this._look = new THREE.Vector3();
     this.build();
   }
 
@@ -137,7 +144,7 @@ export class Overworld {
     this.fountainStar = makeStar(0.6); this.fountainStar.position.set(0, 3.0, 0); S.add(this.fountainStar);
     this.obstacles.push({ x: 0, z: 0, r: 2.4 });
 
-    const m1 = makeMushroom(PAL.red, 1.6); m1.position.set(-4.5, 0, -10.5); S.add(m1); this.obstacles.push({ x: -4.5, z: -10.5, r: 1.2 });
+    const m1 = makeMushroom(PAL.red, 1.6); m1.position.set(6, 0, -12); S.add(m1); this.obstacles.push({ x: 6, z: -12, r: 1.2 });
     const m2 = makeMushroom(PAL.lav, 1.3); m2.position.set(11, 0, 3); S.add(m2); this.obstacles.push({ x: 11, z: 3, r: 1.0 });
 
     // trees along rims (avoid bridge mouths)
@@ -162,7 +169,7 @@ export class Overworld {
     }
 
     // ---- Player
-    this.player = makePuffling({ color: PAL.cream, accent: PAL.pink, ears: 'round' });
+    this.player = makePuffling(lookOpts());
     this.player.position.set(0, 0, 9);
     S.add(this.player);
 
@@ -172,9 +179,12 @@ export class Overworld {
     this.addNPC('blockbun', { x: 30, z: -19, opts: { color: PAL.white, accent: PAL.lav, ears: 'bunny', hat: 'bow', hatColor: PAL.grape }, name: 'Blockbun', fn: () => this.talkGame('puzzle') });
     this.addNPC('zoomi', { x: -31, z: -15, opts: { color: PAL.peach, accent: PAL.red, hat: 'goggles', hatColor: PAL.red }, name: 'Zoomi', fn: () => this.talkGame('racer') });
     this.addNPC('bumbo', { x: 27, z: 24, opts: { color: PAL.sky, accent: PAL.blue, hat: 'helmet', hatColor: PAL.hot }, name: 'Bumbo', fn: () => this.talkGame('arena') });
+    this.addNPC('sprinkles', { x: -24, z: 33, opts: { color: PAL.pink, accent: PAL.white, hat: 'cap', hatColor: PAL.hot }, name: 'Sprinkles', fn: () => this.talkGame('catch') });
+    this.addNPC('hoppy', { x: 0, z: 43, opts: { color: PAL.lime, accent: PAL.mint, ears: 'bunny', sprout: false }, name: 'Hoppy', fn: () => this.talkGame('hop') });
+    this.addNPC('bea', { x: 8, z: 9, opts: { color: PAL.lav, accent: PAL.peach, hat: 'bow', hatColor: PAL.hot }, name: "Boutique Bea", fn: () => this.talkBea() });
 
     // game labels above NPCs
-    [['Block Battle', 30, -19], ['Speedway', -31, -15], ['Bumper Bowl', 27, 24]].forEach(([t, x, z]) => {
+    [['Block Battle', 30, -19], ['Speedway', -31, -15], ['Bumper Bowl', 27, 24], ['Cupcake Catch', -24, 33], ['Sky Hop', 0, 43], ['Boutique', 8, 9]].forEach(([t, x, z]) => {
       const l = makeLabel(t, { scale: 0.8, bg: '#fff6c4', border: '#ffcf3f' }); l.position.set(x, 2.9, z); S.add(l);
     });
 
@@ -198,6 +208,20 @@ export class Overworld {
       this.obstacles.push({ x, z, r: 0.8 });
     }
 
+    // Cupcake Cove: giant cupcake
+    const cup = new THREE.Group(); cup.position.set(-28.5, 0, 28); S.add(cup);
+    const wrap = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.2, 1.6, 18), toon(PAL.peach)); wrap.position.y = 0.8; cup.add(wrap);
+    const fro = mesh(GEO.sph, toon(PAL.pink), 1.9, 1.3, 1.9); fro.position.y = 2.0; cup.add(fro);
+    const fro2 = mesh(GEO.sph, toon(PAL.white), 1.2, 0.9, 1.2); fro2.position.y = 3.0; cup.add(fro2);
+    const cher = mesh(GEO.sph, toon(PAL.red), 0.38); cher.position.y = 3.9; cup.add(cher);
+    this.obstacles.push({ x: -28.5, z: 28, r: 2.0 });
+    // Sky Hop Hills: rainbow arch
+    const rb = new THREE.Group(); rb.position.set(5.5, 0, 38.5); S.add(rb);
+    [PAL.red, PAL.peach, PAL.butter, PAL.mint, PAL.sky, PAL.lav].forEach((c, i) => {
+      const arc = new THREE.Mesh(new THREE.TorusGeometry(3.2 - i * 0.28, 0.14, 6, 24, Math.PI), toon(c)); arc.position.y = 0.2; rb.add(arc);
+    });
+    this.obstacles.push({ x: 2.3, z: 38.5, r: 0.5 }, { x: 8.7, z: 38.5, r: 0.5 });
+
     // ---- Castle
     this.buildCastle();
 
@@ -214,6 +238,7 @@ export class Overworld {
       for (const [ox, oz] of offs) spots.push([I.x + ox, I.z + oz]);
     }
     spots.push([-3, -38], [3, -38], [-5, -40.5], [5, -40.5]);
+    for (const [cx, cz] of [[-24, 32], [0, 42]]) for (const [ox, oz] of [[3.5, 3], [-3.5, 3], [3.5, -3], [-3.5, -3]]) spots.push([cx + ox, cz + oz]);
     spots.forEach(([x, z], i) => {
       const c = new THREE.Mesh(coinGeo, coinMat); c.position.set(x, 0.9, z); S.add(c);
       this.coins.push({ mesh: c, i, taken: Save.data.coinsTaken.includes(i) });
@@ -221,10 +246,11 @@ export class Overworld {
     });
 
     // signs
-    this.addSign(-8, 9.2, 'Flower Lock', [
+    this.addSign(-9, -8.5, 'Flower Lock', [
       'Flower Lock: step on a flower to flip it AND both flowers next to it.',
       'Light up all four flowers to reveal a star!',
     ]);
+    this.buildFx();
     this.addSign(4.5, 12.5, 'Welcome!', [
       'Welcome to Sugarplum Meadow!',
       'Win minigames and solve puzzles to earn ⭐ stars. Stars open the candy gates to new islands.',
@@ -314,6 +340,7 @@ export class Overworld {
     const n = this.pads.length;
     [i, (i + 1) % n, (i + n - 1) % n].forEach(j => { this.pads[j].on = !this.pads[j].on; this.pads[j].pulse = 1; this.paintPad(this.pads[j]); });
     Audio.sfx(this.pads[i].on ? 'pad' : 'padoff');
+    this.puff(this.pads[i].x, 0.3, this.pads[i].z, 0xff7fb8, 8, 2, 3);
     Save.data.pads = this.pads.map(p => p.on); Save.write();
     if (this.pads.every(p => p.on) && this.padStarState === 'hidden') {
       this.padStarState = 'rising'; this.padStar.visible = true; this.padStar.position.y = -1;
@@ -355,13 +382,35 @@ export class Overworld {
 
   talkMayor() {
     const n = Save.starCount();
-    let line;
-    if (!Save.hasStar('puzzle')) line = 'The Puzzle Garden bridge to the north-east is already open. Go challenge Blockbun!';
-    else if (!Save.hasStar('pads')) line = 'Psst… the Flower Lock next to the west path is hiding a star. Each flower flips its neighbors!';
-    else if (!Save.hasStar('racer')) line = 'With a star in hand the Speedway gate (west) will open. Zoomi is waiting!';
-    else if (!Save.hasStar('arena')) line = 'The Bumper Bowl lies to the south-east. Bump everyone off the floor!';
-    else line = 'You found every star! The Star Castle to the north awaits!';
-    UI.dialog({ name: 'Mayor Puffington', pages: [`Hello, little Puffling! You have ${n} of ${TOTAL_STARS} stars.`, line] });
+    const H = [
+      ['puzzle', 'The Puzzle Garden bridge to the north-east is open. Go challenge Blockbun!'],
+      ['pads', 'Psst… a Flower Lock north-west of the fountain hides a star. Each flower flips its neighbors!'],
+      ['racer', 'Zoomi waits on Sprinkle Speedway to the west. The gate needs ⭐ 1.'],
+      ['arena', 'The Bumper Bowl lies south-east. Its gate needs ⭐ 2. Bump everyone off the floor!'],
+      ['catch', 'Sprinkles bakes at Cupcake Cove, south-west. The gate needs ⭐ 3.'],
+      ['hop', 'Hoppy runs the Sky Hop Hills to the south. The gate needs ⭐ 4.'],
+    ].find(([id]) => !Save.hasStar(id));
+    const line = H ? H[1] : 'You found every star! The Star Castle to the north awaits!';
+    UI.dialog({ name: 'Mayor Puffington', pages: [`Hello, little Puffling! You have ${n} of ${TOTAL_STARS} stars.`, line, 'Spend your coins at Bea\'s Boutique near the fountain, or try Party Mode from the title screen!'] });
+  }
+
+  talkBea() {
+    UI.dialog({
+      name: 'Boutique Bea', pages: ['Welcome, welcome! Hats, bows and fur dye, all fresh today. Want to try something on?'],
+      choices: [{ label: 'Browse 🎀', primary: true, cb: () => this.openBoutique() }, { label: 'Bye', cb: () => {} }],
+    });
+  }
+  openBoutique() {
+    UI.modal = true; this.shopOpen = true; this.vel.set(0, 0);
+    openShop({
+      onEquip: () => { this.applyLook(); this.puff(this.player.position.x, 1, this.player.position.z, 0xff9bd0, 10, 2.5, 3); },
+      onClose: () => { this.shopOpen = false; setTimeout(() => { UI.modal = false; }, 80); },
+    });
+  }
+  applyLook() {
+    const old = this.player; const n = makePuffling(lookOpts());
+    n.position.copy(old.position); n.rotation.y = old.rotation.y;
+    this.scene.remove(old); this.scene.add(n); this.player = n;
   }
 
   talkCastle() {
@@ -468,14 +517,16 @@ export class Overworld {
         if (this.near.npc) this.faceNPC(this.near.npc, true);
         this.vel.set(0, 0);
         this.near.fn();
-      } else if (this.grounded) { this.vy = JUMP; this.grounded = false; Audio.sfx('jump'); }
+      } else if (this.grounded) { this.vy = JUMP; this.grounded = false; Audio.sfx('jump'); this.puff(P.x, 0.1, P.z, 0xffffff, 5, 2); }
     }
     // gravity
     if (!this.grounded) {
       this.vy -= GRAV * dt; this.airY += this.vy * dt;
-      if (this.airY <= 0) { this.airY = 0; this.vy = 0; this.grounded = true; this.player.userData.land(); Audio.sfx('land'); }
+      if (this.airY <= 0) { this.airY = 0; this.vy = 0; this.grounded = true; this.player.userData.land(); Audio.sfx('land'); this.puff(P.x, 0.1, P.z, 0xffffff, 6, 2.6); }
     }
     this.player.userData.animate(this.t, hs / SPEED, this.airY, dt);
+    this.dust -= dt;
+    if (hs > 7.5 && this.grounded && this.dust <= 0) { this.dust = 0.09; this.puff(P.x, 0.08, P.z, 0xffffff, 1, 0.8, 0.6); }
 
     // NPCs idle + face player when near
     for (const n of this.npcs) {
@@ -492,7 +543,7 @@ export class Overworld {
       if ((P.x - c.mesh.position.x) ** 2 + (P.z - c.mesh.position.z) ** 2 < 1.1 && this.airY < 2) {
         c.taken = true; c.mesh.visible = false;
         Save.data.coinsTaken.push(c.i); Save.addCoins(1);
-        Audio.sfx('coin'); UI.setHud({ coins: Save.data.coins });
+        Audio.sfx('coin'); UI.setHud({ coins: Save.data.coins }); this.puff(c.mesh.position.x, 1, c.mesh.position.z, 0xffd84a, 8, 2.2, 3);
       }
     }
 
@@ -540,6 +591,8 @@ export class Overworld {
 
     this.updateCamera(dt);
     this.updatePrompt();
+    this.updateFx(dt);
+    this.drawMap(dt);
   }
 
   faceNPC(n, instant, dt = 0.016) {
@@ -550,7 +603,8 @@ export class Overworld {
 
   collectStar(id) {
     const fresh = Save.giveStar(id);
-    Audio.sfx('star');
+    Audio.sfx('star'); UI.confetti(28);
+    this.puff(this.player.position.x, 1.2, this.player.position.z, 0xffcf3f, 14, 3.5, 4);
     UI.setHud({ stars: Save.starCount() });
     if (fresh) {
       UI.toast(`⭐ Star get! (${Save.starCount()}/${TOTAL_STARS})`, 2600);
@@ -560,7 +614,8 @@ export class Overworld {
 
   camOffset() {
     const a = this.camera.aspect;
-    return a < 1 ? new THREE.Vector3(0, 14, 15) : new THREE.Vector3(0, 10, 12.5);
+    const v = a < 1 ? new THREE.Vector3(0, 14, 15) : new THREE.Vector3(0, 10, 12.5);
+    return v.multiplyScalar(1 - 0.45 * this.shop);
   }
   snapCamera() {
     const P = this.player.position;
@@ -571,11 +626,95 @@ export class Overworld {
   updateCamera(dt) {
     const P = this.player.position;
     const k = 1 - Math.exp(-5 * dt);
+    this.shop += ((this.shopOpen ? 1 : 0) - this.shop) * Math.min(1, dt * 6);
     this.camTarget.x += (P.x + this.vel.x * 0.3 - this.camTarget.x) * k;
     this.camTarget.z += (P.z - 1.5 + this.vel.y * 0.3 - this.camTarget.z) * k;
     this.camTarget.y = 0.8 + this.airY * 0.3;
     this.camera.position.copy(this.camTarget).add(this.camOffset());
-    this.camera.lookAt(this.camTarget);
+    this._look.copy(this.camTarget); this._look.z += this.shop * 2.6; this._look.y += this.shop * 0.4;
+    this.camera.lookAt(this._look);
+  }
+  titleCam(dt) {
+    this.orbit += dt * 0.12;
+    const r = this.camera.aspect < 1 ? 46 : 36;
+    this.camera.position.set(Math.sin(this.orbit) * r, 17, Math.cos(this.orbit) * r - 6);
+    this.camera.lookAt(0, 0, -6);
+    this.player.userData.animate(this.t, 0, 0, dt);
+    this.updateFx(dt);
+  }
+
+  // ---------------------------------------------------------------- fx / ambience
+  buildFx() {
+    this.fxPool = [];
+    const g = new THREE.SphereGeometry(1, 6, 5);
+    for (let i = 0; i < 64; i++) {
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true })); m.visible = false; this.scene.add(m);
+      this.fxPool.push({ m, vx: 0, vy: 0, vz: 0, life: 0, max: 1, s: 0.1 });
+    }
+    this.flies = [];
+    const wg = new THREE.PlaneGeometry(0.34, 0.3);
+    const homes = ['hub', 'hub', 'hub', 'puzzle', 'racer', 'arena', 'catch', 'hop'];
+    homes.forEach((k, i) => {
+      const I = ISLANDS[k];
+      const grp = new THREE.Group(); const mat = new THREE.MeshBasicMaterial({ color: [PAL.pink, PAL.butter, PAL.sky, PAL.lav][i % 4], side: THREE.DoubleSide });
+      const pv = [-1, 1].map(sd => {
+        const pivot = new THREE.Group(); const w = new THREE.Mesh(wg, mat); w.rotation.x = -Math.PI / 2; w.position.x = sd * 0.17; pivot.add(w); grp.add(pivot); return pivot;
+      });
+      this.scene.add(grp);
+      this.flies.push({ grp, pv, cx: I.x + (i * 1.7 % 5) - 2, cz: I.z + (i * 2.3 % 5) - 2, r: 4 + (i % 4) * 2.2, sp: 0.35 + (i % 3) * 0.12, ph: i * 1.3 });
+    });
+  }
+  puff(x, y, z, col = 0xffffff, n = 6, sp = 2.5, up = 2) {
+    for (let i = 0; i < n; i++) {
+      const p = this.fxPool.find(q => q.life <= 0); if (!p) return;
+      const a = Math.random() * 6.283, v = sp * (0.4 + Math.random());
+      p.vx = Math.cos(a) * v; p.vz = Math.sin(a) * v; p.vy = up * (0.4 + Math.random());
+      p.life = p.max = 0.45 + Math.random() * 0.3; p.s = 0.09 + Math.random() * 0.08;
+      p.m.position.set(x, y, z); p.m.material.color.setHex(col); p.m.visible = true;
+    }
+  }
+  updateFx(dt) {
+    for (const p of this.fxPool) {
+      if (p.life <= 0) continue;
+      p.life -= dt; p.vy -= 6 * dt;
+      p.m.position.x += p.vx * dt; p.m.position.y += p.vy * dt; p.m.position.z += p.vz * dt;
+      const k = Math.max(0, p.life / p.max);
+      p.m.scale.setScalar(p.s * k + 0.001); p.m.material.opacity = k;
+      if (p.life <= 0) p.m.visible = false;
+    }
+    for (const f of this.flies) {
+      const a = this.t * f.sp + f.ph;
+      const x = f.cx + Math.cos(a) * f.r, z = f.cz + Math.sin(a * 1.3) * f.r * 0.8;
+      f.grp.position.set(x, 1.5 + Math.sin(this.t * 2 + f.ph) * 0.45, z);
+      f.grp.rotation.y = Math.atan2(-Math.sin(a) * f.r, Math.cos(a * 1.3) * f.r * 0.8 * 1.3);
+      const fl = Math.sin(this.t * 20 + f.ph) * 0.85;
+      f.pv[0].rotation.z = fl; f.pv[1].rotation.z = -fl;
+    }
+  }
+
+  drawMap(dt) {
+    this.mapT -= dt; if (this.mapT > 0) return; this.mapT = 0.12;
+    const cv = document.getElementById('wmap'); if (!cv) return;
+    const g = cv.getContext('2d'), sc = 1.08, ox = 46, oz = 56;
+    const X = x => (x + ox) * sc, Z = z => (z + oz) * sc;
+    g.clearRect(0, 0, cv.width, cv.height);
+    g.fillStyle = 'rgba(255,255,255,.7)'; g.beginPath(); g.roundRect(0, 0, cv.width, cv.height, 14); g.fill();
+    for (const b of BRIDGES) {
+      const gate = this.gates.find(q => q.b === b);
+      const locked = gate && !gate.open;
+      const A = ISLANDS[b.from], B = ISLANDS[b.to];
+      g.strokeStyle = locked ? '#d8b3c9' : '#f0b27a'; g.lineWidth = 3; g.setLineDash(locked ? [3, 3] : []);
+      g.beginPath(); g.moveTo(X(A.x), Z(A.z)); g.lineTo(X(B.x), Z(B.z)); g.stroke();
+    }
+    g.setLineDash([]);
+    for (const k in ISLANDS) {
+      const I = ISLANDS[k]; g.fillStyle = '#' + I.top.toString(16).padStart(6, '0');
+      g.beginPath(); g.arc(X(I.x), Z(I.z), I.r * sc * 0.8, 0, 7); g.fill();
+      const gm = ['puzzle', 'racer', 'arena', 'catch', 'hop'].includes(k);
+      if (gm && Save.hasStar(k)) { g.font = '11px sans-serif'; g.textAlign = 'center'; g.fillText('⭐', X(I.x), Z(I.z) + 4); }
+    }
+    const P = this.player.position;
+    g.fillStyle = '#ff5fa2'; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(X(P.x), Z(P.z), 4.5, 0, 7); g.fill(); g.stroke();
   }
 
   updatePrompt() {
@@ -596,7 +735,7 @@ export class Overworld {
 
   // where to drop the player after returning from a minigame
   spawnFor(id) {
-    const n = { puzzle: 'blockbun', racer: 'zoomi', arena: 'bumbo' }[id];
+    const n = { puzzle: 'blockbun', racer: 'zoomi', arena: 'bumbo', catch: 'sprinkles', hop: 'hoppy' }[id];
     const npc = this.npcs.find(x => x.id === n);
     return npc ? { x: npc.x, z: npc.z + 2.2, yaw: Math.PI } : null;
   }

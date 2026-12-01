@@ -192,7 +192,7 @@ export class BlockBattle {
       const win = cpu.dead && !this.me.dead;
       Audio.sfx(win ? 'win' : 'lose');
       this.showBanner(win ? 'K.O.!' : 'Topped out!');
-      setTimeout(() => this.game.finish({ win, title: win ? 'You Win!' : 'So close!', sub: win ? `Blockbun topped out! You sent ${this.me.linesSent} lines.` : 'Blockbun wins this round. Try clearing 2+ lines at once to attack!' }), 1400);
+      setTimeout(() => this.game.finish({ win, stat: { key: 'puzzle', value: this.me.linesSent, label: 'lines sent', text: `${this.me.linesSent} lines` }, title: win ? 'You Win!' : 'So close!', sub: win ? `Blockbun topped out! You sent ${this.me.linesSent} lines.` : 'Blockbun wins this round. Try clearing 2+ lines at once to attack!' }), 1400);
     }
     this.updateFx(dt);
   }

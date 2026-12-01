@@ -4,6 +4,8 @@ import { PAL, toon, GEO, mesh, setupLights, makePuffling, makeLollipop, makeClou
 import { Input } from '../engine/input.js';
 import { Audio } from '../engine/audio.js';
 import { UI } from '../engine/ui.js';
+import { Save } from '../engine/save.js';
+import { lookOpts } from '../engine/shop.js';
 
 const CTRL = [[0, 0], [40, -5], [70, -25], [75, -60], [50, -80], [15, -70], [0, -45], [-20, -35], [-50, -50], [-75, -30], [-70, 5], [-45, 25], [-15, 20]];
 const N = 600, HW = 7, CURB = 1.3, LAPS = 3;
@@ -166,15 +168,17 @@ export class Speedway {
 
   makeKart(def) {
     const g = new THREE.Group();
-    const body = mesh(GEO.box, toon(def.kart), 1.4, 0.45, 2.0); body.position.y = 0.45; g.add(body);
-    const nose = mesh(GEO.sph, toon(def.kart), 0.7, 0.32, 0.55); nose.position.set(0, 0.5, 1.0); g.add(nose);
+    const o = def.human ? lookOpts(Save.data.look) : { color: def.head, accent: def.body, hat: def.hat || null, hatColor: def.hatColor || PAL.hot, ears: def.ears || 'round' };
+    const kc = def.human ? o.accent : def.kart;
+    const body = mesh(GEO.box, toon(kc), 1.4, 0.45, 2.0); body.position.y = 0.45; g.add(body);
+    const nose = mesh(GEO.sph, toon(kc), 0.7, 0.32, 0.55); nose.position.set(0, 0.5, 1.0); g.add(nose);
     const bumper = mesh(GEO.sphLo, toon(PAL.white), 0.75, 0.18, 0.3); bumper.position.set(0, 0.32, 1.25); g.add(bumper);
     const seat = mesh(GEO.box, toon(PAL.white), 0.95, 0.55, 0.25); seat.position.set(0, 0.9, -0.75); g.add(seat);
     const wheels = [];
     for (const [x, z] of [[-0.75, 0.7], [0.75, 0.7], [-0.75, -0.7], [0.75, -0.7]]) {
       const w = mesh(GEO.cyl, toon(PAL.ink), 0.33, 0.28, 0.33); w.rotation.z = Math.PI / 2; w.position.set(x, 0.33, z); g.add(w); wheels.push(w);
     }
-    const driver = makePuffling({ color: def.head, accent: def.body, hat: def.hat || null, hatColor: def.hatColor || PAL.hot, ears: def.ears || 'round' });
+    const driver = makePuffling(o);
     driver.scale.setScalar(0.72); driver.position.set(0, 0.42, -0.25); driver.userData.shadow.visible = false; g.add(driver);
     const shadow = mesh(GEO.circle, new THREE.MeshBasicMaterial({ color: 0x5a2a5e, transparent: true, opacity: 0.2, depthWrite: false }), 1.2, 1.5, 1);
     shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.03; g.add(shadow);
@@ -355,7 +359,7 @@ export class Speedway {
     if (this.done) return; this.done = true;
     const time = this.raceT.toFixed(1);
     setTimeout(() => this.game.finish({
-      win, place,
+      win, place, stat: win ? { key: 'racer', value: +this.raceT.toFixed(1), lower: true, label: 'time', text: `${time}s` } : null,
       title: win ? 'You Win!' : `${UI.ordinal(place)} Place`,
       sub: win ? `First across the line in ${time}s!` : 'Finish 1st to earn the star. Grab gift boxes and hit the boost pads!',
     }), 2200);
