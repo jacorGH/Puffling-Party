@@ -1,6 +1,7 @@
 // Cute toon art kit: palette, cel-shaded materials, the Puffling character builder,
 // label sprites, candy textures. Everything is procedural (no model files).
 import * as THREE from 'three';
+import { iconSvg } from './icons.js';
 
 export const PAL = {
   pink: 0xffa8cc, hot: 0xff5fa2, mint: 0x9ff0d0, sky: 0x9fdcff, butter: 0xffe58a,
@@ -158,8 +159,12 @@ export function makeLabel(text, { bg = '#ffffff', fg = '#6a2a63', scale = 1, bor
   ctx.fillStyle = border; roundRect(ctx, 0, 0, c.width, c.height, 46); ctx.fill();
   ctx.fillStyle = bg; roundRect(ctx, 7, 7, c.width - 14, c.height - 14, 40); ctx.fill();
   ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(text, c.width / 2, c.height / 2 + 4);
+  const svg = iconSvg(text);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  if (svg) {
+    const img = new Image(); img.onload = () => { ctx.drawImage(img, c.width / 2 - 36, c.height / 2 - 36, 72, 72); tex.needsUpdate = true; };
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.replace('<svg ', '<svg width="72" height="72" '));
+  } else ctx.fillText(text, c.width / 2, c.height / 2 + 4);
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
   const h = 0.9 * scale; s.scale.set(h * c.width / c.height, h, 1);
   return s;

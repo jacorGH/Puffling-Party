@@ -41,7 +41,7 @@ export class Overworld {
     this.scene.background = new THREE.Color(0xbfe9ff);
     this.scene.fog = new THREE.Fog(0xbfe9ff, 70, 170);
     this.camera = new THREE.PerspectiveCamera(50, 1, 0.1, 400);
-    this.t = 0; this.buddy = null; this.bt = { x: 0, z: 0, r: 0, a: 0, m: 0 }; this.netT = 0;
+    this.t = 0; this.buddy = null; this.bt = { x: 0, z: 0, r: 0, a: 0, m: 0 }; this.netT = 0; this.emotes = []; this.bdust = 0;
     this.obstacles = [];     // {x,z,r,active}
     this.interactables = []; // {x,z,r,label,y,fn,npc}
     this.coins = [];
@@ -426,19 +426,45 @@ export class Overworld {
   // ---------------------------------------------------------------- online buddy (co-op roam)
   buddyOn(look) {
     if (this.buddy) { this.scene.remove(this.buddy); this.buddy = null; }
-    if (!look) return;
+    for (const E of this.emotes) E.sp.material.dispose();
+    this.emotes = [];
+    if (!look) { document.getElementById('emotes').classList.add('hidden'); return; }
     this.buddy = makePuffling(lookOpts(look));
     this.buddy.position.set(0, 0, 10); this.bt = { x: 0, z: 10, r: 0, a: 0, m: 0 };
+    const tag = makeLabel('Friend', { scale: 0.7, bg: '#d9f1ff', border: '#7cc8ff', fg: '#2a5a8a' }); tag.position.y = 2.5; this.buddy.add(tag);
     this.scene.add(this.buddy);
+    document.getElementById('emotes').classList.remove('hidden');
   }
-  onNet(m) { if (m.t === 'w') this.bt = { x: m.x, z: m.z, r: m.r, a: m.a, m: m.m }; }
+  onNet(m) {
+    if (m.t === 'w') this.bt = { x: m.x, z: m.z, r: m.r, a: m.a, m: m.m };
+    else if (m.t === 'em' && this.buddy) this.emote(m.e, this.buddy, true);
+  }
+  // floating emoji bubble above the player or the buddy
+  emote(e, who, remote) {
+    const sp = makeLabel(e, { scale: 0.9 }); sp.position.set(0, 3.1, 0); who.add(sp);
+    this.emotes.push({ sp, who, t: 0 });
+    Audio.sfx(remote ? 'unlock' : 'click');
+    const P = who.position; this.puff(P.x, 1.8, P.z, e === '❤️' ? 0xff7fb0 : 0xffe066, 8, 2.2, 3);
+  }
+  sendEmote(e) {
+    if (!this.buddy || !this.game.net.connected) return;
+    this.game.net.send({ t: 'em', e }); this.emote(e, this.player, false);
+  }
   updateBuddy(dt, hs) {
     const g = this.game;
-    if (!this.buddy || !g.mp || !g.mp.roam || g.state !== 'world') return;
+    const live = this.buddy && g.mp && g.mp.roam && g.state === 'world';
+    for (let i = this.emotes.length - 1; i >= 0; i--) {
+      const E = this.emotes[i]; E.t += dt;
+      E.sp.position.y = 3.1 + E.t * 0.7; E.sp.material.opacity = Math.max(0, Math.min(1, (1.8 - E.t) * 2));
+      if (E.t > 1.8) { E.who.remove(E.sp); E.sp.material.dispose(); this.emotes.splice(i, 1); }
+    }
+    if (!live) return;
     const B = this.buddy, T = this.bt, k = 1 - Math.exp(-12 * dt);
     B.position.x += (T.x - B.position.x) * k; B.position.z += (T.z - B.position.z) * k;
     B.rotation.y = lerpAngle(B.rotation.y, T.r, k);
     B.userData.animate(this.t, T.m, T.a, dt);
+    this.bdust -= dt;
+    if (T.m > 0.6 && T.a < 0.05 && this.bdust <= 0) { this.bdust = 0.12; this.puff(B.position.x, 0.08, B.position.z, 0xffffff, 1, 0.8, 0.6); }
     this.netT -= dt;
     if (this.netT <= 0 && g.net.connected) {
       this.netT = 0.1; const P = this.player.position;
@@ -459,9 +485,11 @@ export class Overworld {
     Audio.music('world');
     this.refreshGates(true);
     this.snapCamera();
+    if (this.buddy && this.game.mp && this.game.mp.roam) document.getElementById('emotes').classList.remove('hidden');
   }
 
   exit() {
+    document.getElementById('emotes').classList.add('hidden');
     document.getElementById('prompt').classList.add('hidden');
     UI.showHud(false);
   }
@@ -736,6 +764,9 @@ export class Overworld {
       g.beginPath(); g.arc(X(I.x), Z(I.z), I.r * sc * 0.8, 0, 7); g.fill();
       const gm = ['puzzle', 'racer', 'arena', 'catch', 'hop'].includes(k);
       if (gm && Save.hasStar(k)) { g.font = '11px sans-serif'; g.textAlign = 'center'; g.fillText('⭐', X(I.x), Z(I.z) + 4); }
+    }
+    if (this.buddy && this.game.mp && this.game.mp.roam) {
+      g.fillStyle = '#4aa8ff'; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(X(this.bt.x), Z(this.bt.z), 4.5, 0, 7); g.fill(); g.stroke();
     }
     const P = this.player.position;
     g.fillStyle = '#ff5fa2'; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(X(P.x), Z(P.z), 4.5, 0, 7); g.fill(); g.stroke();

@@ -69,7 +69,9 @@ Rules per game:
 
 After the 3 rounds, tap **Keep playing**. The host can start another random set, **pick any single game**, or (Co-op) **Roam the world together**.
 
-Roaming: both Pufflings appear in the overworld. Either of you can talk to a game host (Blockbun is VS-only, so the four co-op games) and the match starts for both. A co-op win earns the team ⭐ on each phone, which opens gates as normal. Pause > Leave Session ends it.
+Co-op from the adventure: tap the 🤝 button in the world HUD, create or join a room, and you both roam together. Leaving returns you to your own world. Every Leave button asks first, since it closes the session for both players.
+
+Roaming: both Pufflings appear in the overworld. Either of you can talk to a game host (Blockbun is VS-only, so the four co-op games) and the match starts for both. A co-op win earns the team ⭐ on each phone, which opens gates as normal. Tap the emote buttons (❤️ 👋 🎉 📍) to wave at each other. Your friend shows as a blue dot on the minimap and wears a "Friend" tag. Pause > Leave Session ends it.
 
 Notes and limits:
 - Uses PeerJS (public broker) with STUN only, no TURN. Strict or carrier NATs can fail to connect; try Wi-Fi on one side.
@@ -81,3 +83,6 @@ Code map: `js/net/net.js` (PeerJS wrapper), `js/net/lobby.js` (lobby UI), `main.
 ## Roadmap
 1. **Shared save progress** and two-player pressure-pad puzzles in the overworld.
 2. **3-4 player rooms** and a TURN server option for strict NATs.
+
+## Icons
+`js/engine/icons.js` holds a small set of hand-drawn SVG icons. A MutationObserver swaps the matching emoji in any DOM text (HUD, menus, results, shop) for them. Emoji drawn inside minigame canvases and some in-world labels are still system emoji.

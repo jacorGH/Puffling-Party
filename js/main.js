@@ -12,6 +12,7 @@ import { CupcakeCatch } from './games/cupcakeCatch.js';
 import { SkyHop } from './games/skyHop.js';
 import { Net } from './net/net.js';
 import { Lobby } from './net/lobby.js';
+import { initIcons } from './engine/icons.js';
 
 const $ = id => document.getElementById(id);
 
@@ -66,6 +67,7 @@ class Game {
     addEventListener('resize', () => this.resize());
     this.resize();
     this.wireUI();
+    initIcons();
     this.checkInvite();
     this.setLoadingText();
     requestAnimationFrame(t => this.loop(t));
@@ -100,7 +102,9 @@ class Game {
     Net.onopen = () => Net.send({ t: 'hello', look: Save.data.look });
     Net.onmsg = m => this.onNet(m);
     Net.onclose = () => { if (this.mp || Lobby.active) { UI.toast('Your friend disconnected', 3000); this.leaveMP(); } };
+    $('btnFriend').onclick = () => { if (!this.mp && !this.busy && !UI.modal) this.openLobby('coop', true); };
     $('btnPause').onclick = () => this.pause();
+    $('emotes').onclick = e => { const b = e.target.closest('button'); if (b && !UI.modal) this.world.sendEmote(b.dataset.e); };
     $('btnMute').onclick = () => { const m = Audio.toggleMute(); $('btnMute').textContent = m ? '🔇' : '🔊'; };
     $('btnMute').textContent = Audio.muted ? '🔇' : '🔊';
     $('pause').addEventListener('click', e => {
@@ -108,7 +112,7 @@ class Game {
       if (!act) return;
       Audio.sfx('click');
       if (act === 'resume') this.resume();
-      else if (act === 'quit') { this.resume(); this.mp ? this.leaveMP() : this.party ? this.toTitle() : this.backToWorld(); }
+      else if (act === 'quit') { if (this.mp) this.confirmLeave(() => this.resume()); else { this.resume(); this.party ? this.toTitle() : this.backToWorld(); } }
       else if (act === 'mute') { const m = Audio.toggleMute(); e.target.textContent = `Sound: ${m ? 'Off' : 'On'}`; $('btnMute').textContent = m ? '🔇' : '🔊'; }
       else if (act === 'reset') {
         if (confirm('Start over? This erases your stars, coins and outfits.')) { Save.reset(); location.reload(); }
@@ -277,10 +281,24 @@ class Game {
     Lobby.autoJoin(mode, code);
   }
 
-  openLobby(mode) {
+  // adv = opened from the adventure world: the pair roams together and returns to the world afterwards
+  openLobby(mode, adv = false) {
     if (this.busy) return;
     Audio.unlock(); Audio.sfx('click');
-    Lobby.open({ mode, onStart: m => this.hostStart(m), onExit: () => {} });
+    if (adv) UI.modal = true;
+    Lobby.open({ mode, onStart: m => adv ? this.hostRoam() : this.hostStart(m), onExit: () => { if (adv) UI.modal = false; } });
+  }
+
+  hostRoam() {
+    if (!Net.connected) return;
+    const msg = { t: 'start', mode: 'coop', ids: [], roam: true, adv: true };
+    Net.send(msg); this.beginRoam(msg, true);
+  }
+
+  beginRoam(msg, isHost) {
+    this.mp = { mode: 'coop', ids: [], round: 0, pts: 0, oppPts: 0, isHost, seed: 0, oppFinal: null, resolver: null, roam: true, adv: true, last: null };
+    Lobby.hide(); UI.modal = false;
+    this.enterRoam();
   }
 
   hostStart(mode) {
@@ -291,7 +309,7 @@ class Game {
   }
 
   async beginMP(msg, isHost) {
-    this.mp = { mode: msg.mode, ids: msg.ids, round: 0, pts: 0, oppPts: 0, isHost, seed: 0, oppFinal: null, resolver: null, roam: !!msg.roam, last: null };
+    this.mp = { mode: msg.mode, ids: msg.ids, round: 0, pts: 0, oppPts: 0, isHost, seed: 0, oppFinal: null, resolver: null, roam: !!msg.roam, adv: !!(msg.adv || (this.mp && this.mp.adv)), last: null };
     Lobby.hide(); this.busy = true;
     await UI.wipe(() => {
       $('title').classList.add('hidden'); UI.hideResults();
@@ -310,7 +328,7 @@ class Game {
     UI.results({
       title: m.ids.length > 1 ? `Round ${m.round + 1} of ${m.ids.length}` : "Let's play!", sub: info.title,
       reward: `<span class="bigstar" style="animation:none">${info.icon}</span>${m.mode === 'coop' ? '🤝 Work together to win!' : '⚔️ Beat your friend!'}`,
-      buttons: [{ label: 'Leave', cb: () => this.leaveMP(true) }],
+      buttons: [{ label: 'Leave', keep: true, cb: () => this.confirmLeave() }],
     });
   }
 
@@ -343,10 +361,13 @@ class Game {
     const m = this.mp;
     switch (msg && msg.t) {
       case 'hello': this.oppLook = msg.look; break;
-      case 'start': if (Lobby.active || this.mp) this.beginMP(msg, this.mp ? this.mp.isHost : false); break;
+      case 'start':
+        if (msg.adv) { if (Lobby.active) this.beginRoam(msg, false); }
+        else if (Lobby.active || this.mp) this.beginMP(msg, this.mp ? this.mp.isHost : false);
+        break;
       case 'roam': if (m) this.enterRoam(); break;
       case 'back': if (m) this.mpBackToWorld(); break;
-      case 'w': this.world.onNet(msg); break;
+      case 'w': case 'em': this.world.onNet(msg); break;
       case 'go': if (m) this.mpGo(msg.i, msg.seed); break;
       case 'intro': if (m) this.mpToIntro(msg.i); break;
       case 'over': if (m) this.mpOver(); break;
@@ -371,7 +392,7 @@ class Game {
     UI.results({
       title: result.title, sub: result.sub,
       reward: `${pts ? '⭐'.repeat(pts) : '—'}<br>${vs ? `You ${m.pts} · Friend ${m.oppPts}` : `Team points: ${m.pts}`}<div style="font-size:14px;margin-top:6px;opacity:.7">${m.roam ? 'Heading back to the world…' : m.round >= m.ids.length ? 'Wrapping up…' : 'Next round starting…'}</div>`,
-      buttons: [{ label: 'Leave', cb: () => this.leaveMP(true) }],
+      buttons: [{ label: 'Leave', keep: true, cb: () => this.confirmLeave() }],
     });
     if (m.isHost) setTimeout(() => {
       if (this.mp !== m || !Net.connected) return;
@@ -397,7 +418,7 @@ class Game {
     UI.results({
       title, sub: vs ? `${m.pts} to ${m.oppPts}` : `${m.pts} of ${m.ids.length * 3} team points`,
       reward: `+${coins} coins`,
-      buttons: [{ label: 'Keep playing', primary: true, cb: () => this.mpHub() }, { label: 'Leave', cb: () => this.leaveMP(true) }],
+      buttons: [{ label: 'Keep playing', primary: true, cb: () => this.mpHub() }, { label: 'Leave', keep: true, cb: () => this.confirmLeave() }],
     });
   }
 
@@ -405,7 +426,7 @@ class Game {
   mpHub() {
     const m = this.mp; if (!m) return;
     if (!m.isHost) {
-      UI.results({ title: 'Waiting for the host…', sub: 'They are picking what to play next.', reward: '🎈', buttons: [{ label: 'Leave', cb: () => this.leaveMP(true) }] });
+      UI.results({ title: 'Waiting for the host…', sub: 'They are picking what to play next.', reward: '🎈', buttons: [{ label: 'Leave', keep: true, cb: () => this.confirmLeave() }] });
       return;
     }
     const coop = m.mode === 'coop';
@@ -415,7 +436,7 @@ class Game {
         { label: '🎲 Random 3-game set', primary: true, cb: () => this.hostStart(m.mode) },
         { label: '🎮 Pick a game', cb: () => this.mpPick() },
         ...(coop ? [{ label: '🌍 Roam the world together', cb: () => { Net.send({ t: 'roam' }); this.enterRoam(); } }] : []),
-        { label: 'Leave', cb: () => this.leaveMP(true) },
+        { label: 'Leave', keep: true, cb: () => this.confirmLeave() },
       ],
     });
   }
@@ -476,11 +497,25 @@ class Game {
     UI.setHud({ stars: Save.starCount(), coins: Save.data.coins });
   }
 
+  confirmLeave(after) {
+    UI.confirm({
+      title: 'Leave the session?', sub: 'This closes the session for both you and your friend.',
+      yes: 'Leave & close session', no: 'Stay', onYes: () => { after && after(); this.leaveMP(true); },
+    });
+  }
+
   leaveMP(notify) {
     if (notify && Net.connected) Net.send({ t: 'bye' });
+    const adv = !!(this.mp && this.mp.adv);
     Net.close(); Lobby.hide(); this.mp = null; this.oppLook = null; this.world.buddyOn(null); UI.closeDialog();
     UI.hideResults(); $('pause').classList.add('hidden'); this.paused = false;
-    const go = () => { if (this.busy) return setTimeout(go, 200); this.toTitle(); };
+    const go = async () => {
+      if (this.busy) return setTimeout(go, 200);
+      if (!adv) return this.toTitle();
+      this.busy = true;   // came from the adventure: go back to the world, not the title
+      await UI.wipe(() => { if (this.mg) { this.mg.dispose(); this.mg = null; } this.state = 'world'; this.world.enter(); this.resize(); });
+      this.busy = false; UI.toast('Session closed', 2500);
+    };
     go();
   }
 

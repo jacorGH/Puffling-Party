@@ -144,3 +144,20 @@ i.confetti{position:fixed;top:-20px;z-index:95;pointer-events:none;animation:con
 #lobbyInput:focus{border-color:var(--hot)}
 #lobby .res-sub{font-size:16px}
 #lobby .res-btns{margin-top:14px}
+
+/* co-op roam emotes */
+#emotes{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:8px;z-index:30}
+#emotes.hidden{display:none}
+#emotes button{width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.85);font-size:22px;box-shadow:0 3px 0 #e3b9d2;padding:0;border:0}
+#emotes button:active{transform:translateY(2px)}
+
+/* svg icons replacing emoji */
+.ico-svg{display:inline-block;width:1.15em;height:1.15em;vertical-align:-.2em;line-height:0}
+.ico-svg svg{width:100%;height:100%;display:block;overflow:visible}
+#emotes .ico-svg,.round .ico-svg{width:26px;height:26px;vertical-align:middle}
+.bigstar .ico-svg{width:1em;height:1em}
+#confirmLeave{position:fixed;inset:0;z-index:200;background:rgba(80,30,80,.45);display:flex;align-items:center;justify-content:center;padding:24px}
+#confirmLeave .card{background:#fff;border-radius:26px;padding:22px 22px 18px;max-width:320px;text-align:center;box-shadow:0 8px 0 #e3b9d2,0 20px 40px rgba(0,0,0,.25)}
+#confirmLeave h3{margin:0 0 8px;font-size:24px;color:var(--ink)}
+#confirmLeave p{margin:0 0 14px;font-size:16px;opacity:.8}
+#confirmLeave .btn{display:block;width:100%;margin-top:8px}

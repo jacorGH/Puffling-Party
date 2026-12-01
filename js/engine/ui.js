@@ -98,11 +98,23 @@ export const UI = {
     for (const b of buttons) {
       const el = document.createElement('button');
       el.className = 'btn' + (b.primary ? ' primary' : ''); el.textContent = b.label;
-      el.onclick = () => { Audio.sfx('click'); r.classList.add('hidden'); this.modal = false; b.cb(); };
+      el.onclick = () => { Audio.sfx('click'); if (!b.keep) { r.classList.add('hidden'); this.modal = false; } b.cb(); };
       box.appendChild(el);
     }
     r.classList.remove('hidden');
     r.querySelector('.card').classList.remove('pop'); void r.offsetWidth; r.querySelector('.card').classList.add('pop');
+  },
+
+  // Yes/No box drawn above everything (leaves whatever is underneath untouched).
+  confirm({ title, sub, yes = 'Yes', no = 'Stay', onYes }) {
+    let el = $('confirmLeave'); if (el) el.remove();
+    el = document.createElement('div'); el.id = 'confirmLeave';
+    el.innerHTML = '<div class="card"><h3></h3><p></p><button class="btn danger" data-y></button><button class="btn primary" data-n></button></div>';
+    el.querySelector('h3').textContent = title; el.querySelector('p').textContent = sub;
+    el.querySelector('[data-y]').textContent = yes; el.querySelector('[data-n]').textContent = no;
+    el.querySelector('[data-y]').onclick = () => { Audio.sfx('click'); el.remove(); onYes(); };
+    el.querySelector('[data-n]').onclick = () => { Audio.sfx('click'); el.remove(); };
+    document.body.appendChild(el);
   },
 
   closeDialog() { const d = $('dialog'); d.classList.add('hidden'); d.onpointerup = null; },
