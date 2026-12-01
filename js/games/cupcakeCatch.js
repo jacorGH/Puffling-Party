@@ -1,7 +1,7 @@
 // CUPCAKE CATCH — drag the basket to catch treats for 45 seconds. Beat Sprinkles' score!
 import { Audio } from '../engine/audio.js';
 import { UI } from '../engine/ui.js';
-import { roundRect } from '../engine/toon.js';
+import { roundRect, seededRandom } from '../engine/toon.js';
 
 const DUR = 45;
 const GOOD = [{ e: '🧁', p: 1, w: 34 }, { e: '🍪', p: 1, w: 22 }, { e: '🍬', p: 1, w: 18 }, { e: '🍩', p: 2, w: 16 }, { e: '🌟', p: 5, w: 5 }];
@@ -18,7 +18,11 @@ export class CupcakeCatch {
     L.querySelector('.mg-pause').onclick = () => this.game.pause();
     this.score = 0; this.combo = 0; this.timeLeft = DUR; this.elapsed = 0; this.items = []; this.pops = [];
     this.spawnT = 0.6; this.stun = 0; this.running = false; this.over = false; this.shake = 0;
+    this.mp = this.game.mp || null;
+    this.rng = seededRandom(this.mp ? this.mp.seed : (Math.random() * 1e9) | 0);
     this.rivalFinal = 52 + Math.floor(Math.random() * 14);
+    this.goal = 105 + (this.mp ? this.mp.seed % 15 : Math.floor(Math.random() * 15));   // co-op team target
+    this.oppScore = 0; this.sendT = 0;
     this.keys = {};
     const set = e => { this.tx = e.clientX; };
     this.cv.addEventListener('pointerdown', e => { this.cv.setPointerCapture(e.pointerId); set(e); });
@@ -34,12 +38,12 @@ export class CupcakeCatch {
   rivalScore() { return Math.max(0, Math.round(this.rivalFinal * (this.elapsed / DUR) + Math.sin(this.elapsed * 1.3) * 1.5)); }
 
   spawn() {
-    const bad = Math.random() < Math.min(0.28, 0.14 + this.elapsed * 0.004);
+    const bad = this.rng() < Math.min(0.28, 0.14 + this.elapsed * 0.004);
     let it;
-    if (bad) it = BAD[Math.floor(Math.random() * BAD.length)];
-    else { let r = Math.random() * GW; it = GOOD[0]; for (const g of GOOD) { r -= g.w; if (r <= 0) { it = g; break; } } }
+    if (bad) it = BAD[Math.floor(this.rng() * BAD.length)];
+    else { let r = this.rng() * GW; it = GOOD[0]; for (const g of GOOD) { r -= g.w; if (r <= 0) { it = g; break; } } }
     const m = this.w < 500 ? 22 : 40;
-    this.items.push({ ...it, bad, x: m + Math.random() * (this.w - m * 2), y: -30, rot: (Math.random() - 0.5) * 0.6, spin: (Math.random() - 0.5) * 2, vy: this.h * (0.3 + this.elapsed * 0.006) * (0.9 + Math.random() * 0.25) });
+    this.items.push({ ...it, bad, x: m + this.rng() * (this.w - m * 2), y: -30, rot: (this.rng() - 0.5) * 0.6, spin: (this.rng() - 0.5) * 2, vy: this.h * (0.3 + this.elapsed * 0.006) * (0.9 + this.rng() * 0.25) });
   }
 
   pop(x, y, text, col) { this.pops.push({ x, y, text, col, t: 0.9 }); }
@@ -58,7 +62,7 @@ export class CupcakeCatch {
     this.bx = Math.max(this.bw / 2, Math.min(this.w - this.bw / 2, this.bx));
     // spawn
     this.spawnT -= dt;
-    if (this.spawnT <= 0) { this.spawn(); this.spawnT = Math.max(0.36, 0.78 - this.elapsed * 0.009) * (0.8 + Math.random() * 0.4); }
+    if (this.spawnT <= 0) { this.spawn(); this.spawnT = Math.max(0.36, 0.78 - this.elapsed * 0.009) * (0.8 + this.rng() * 0.4); }
     // items
     for (const it of this.items) {
       it.y += it.vy * dt; it.rot += it.spin * dt;
@@ -80,17 +84,38 @@ export class CupcakeCatch {
       }
     }
     this.items = this.items.filter(it => !it.done);
+    if (this.mp) { this.sendT -= dt; if (this.sendT <= 0) { this.sendT = 0.4; this.game.net.send({ t: 'sc', s: this.score }); } }
     if (this.timeLeft <= 0) this.end();
   }
 
-  end() {
+  onNet(m) { if (m.t === 'sc') this.oppScore = m.s; }
+
+  async end() {
     this.over = true;
+    const stat = { key: 'catch', value: this.score, label: 'score', text: `${this.score} pts` };
+    if (this.mp) {
+      const opp = await this.game.mpExchange({ score: this.score }, 10000);
+      const os = opp ? opp.score : 0; this.oppScore = os;
+      let win, tie = false, title, sub;
+      if (this.mp.mode === 'coop') {
+        const total = this.score + os; win = !!opp && total >= this.goal;
+        title = win ? 'Sweet Teamwork!' : 'So close!';
+        sub = win ? `Together you baked ${total} points (goal ${this.goal})!` : `Team total ${total} of ${this.goal}. Dodge 🥦 and 🍋 and chain catches!`;
+      } else {
+        win = !opp || this.score > os; tie = !!opp && this.score === os;
+        title = tie ? 'A tie!' : win ? 'Sweet Win!' : 'Friend wins!';
+        sub = `You ${this.score} · Friend ${os}`;
+      }
+      Audio.sfx(win || tie ? 'win' : 'lose');
+      setTimeout(() => this.game.finish({ win: win && !tie, tie, title, sub, stat }), 700);
+      return;
+    }
     const win = this.score >= this.rivalFinal;
     Audio.sfx(win ? 'win' : 'lose');
     setTimeout(() => this.game.finish({
       win, title: win ? 'Sweet Win!' : 'So close!',
       sub: win ? `You baked up ${this.score} points vs Sprinkles' ${this.rivalFinal}!` : `You scored ${this.score}, Sprinkles got ${this.rivalFinal}. Avoid 🥦 and 🍋 and chain catches for combos!`,
-      stat: { key: 'catch', value: this.score, label: 'score', text: `${this.score} pts` },
+      stat,
     }), 900);
   }
 
@@ -148,12 +173,15 @@ export class CupcakeCatch {
     const bx0 = x0 + 90, bwid = Math.min(w - bx0 - 70, 240);
     g.fillStyle = 'rgba(255,255,255,.8)'; roundRect(g, bx0, T + 8, bwid, 14, 7); g.fill();
     g.fillStyle = this.timeLeft < 8 ? '#ff5f7a' : '#7fd4ff'; roundRect(g, bx0, T + 8, Math.max(8, bwid * Math.max(0, this.timeLeft) / DUR), 14, 7); g.fill();
+    let label, theirs, scale;
+    if (!this.mp) { theirs = this.rivalScore(); label = `🧑‍🍳 Sprinkles ${theirs}`; scale = Math.max(1, this.rivalFinal); }
+    else if (this.mp.mode === 'coop') { theirs = this.score + this.oppScore; label = `🤝 Team ${theirs} / ${this.goal}`; scale = this.goal; }
+    else { theirs = this.oppScore; label = `🧑 Friend ${theirs}`; scale = Math.max(30, theirs, this.score); }
     g.fillStyle = '#7a52c9'; g.font = '600 13px Fredoka, sans-serif';
-    g.fillText(`🧑‍🍳 Sprinkles ${this.rivalScore()}`, bx0, T + 44);
-    const frac = Math.min(1, this.rivalScore() / Math.max(1, this.rivalFinal));
+    g.fillText(label, bx0, T + 44);
     g.fillStyle = 'rgba(255,255,255,.8)'; roundRect(g, bx0, T + 50, bwid, 8, 4); g.fill();
-    g.fillStyle = '#c39bff'; roundRect(g, bx0, T + 50, Math.max(6, bwid * frac), 8, 4); g.fill();
-    g.fillStyle = '#ff5fa2'; roundRect(g, bx0, T + 50, Math.max(6, bwid * Math.min(1, this.score / this.rivalFinal)), 3, 2); g.fill();
+    g.fillStyle = '#c39bff'; roundRect(g, bx0, T + 50, Math.max(6, bwid * Math.min(1, theirs / scale)), 8, 4); g.fill();
+    g.fillStyle = '#ff5fa2'; roundRect(g, bx0, T + 50, Math.max(6, bwid * Math.min(1, this.score / scale)), 3, 2); g.fill();
   }
 
   dispose() { removeEventListener('keydown', this._kd); removeEventListener('keyup', this._ku); this.game.layer.innerHTML = ''; }

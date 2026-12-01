@@ -30,6 +30,7 @@ export class Speedway {
     this.camera = new THREE.PerspectiveCamera(65, 1, 0.1, 500);
     setupLights(S);
     this.rnd = seededRandom(42);
+    this.mp = this.game.mp || null; this.netT = 0;
     this.t = 0; this.raceT = 0; this.running = false; this.done = false;
     this.buildTrack();
     this.buildRacers();
@@ -168,8 +169,8 @@ export class Speedway {
 
   makeKart(def) {
     const g = new THREE.Group();
-    const o = def.human ? lookOpts(Save.data.look) : { color: def.head, accent: def.body, hat: def.hat || null, hatColor: def.hatColor || PAL.hot, ears: def.ears || 'round' };
-    const kc = def.human ? o.accent : def.kart;
+    const o = def.look ? lookOpts(def.look) : def.human ? lookOpts(Save.data.look) : { color: def.head, accent: def.body, hat: def.hat || null, hatColor: def.hatColor || PAL.hot, ears: def.ears || 'round' };
+    const kc = def.look || def.human ? o.accent : def.kart;
     const body = mesh(GEO.box, toon(kc), 1.4, 0.45, 2.0); body.position.y = 0.45; g.add(body);
     const nose = mesh(GEO.sph, toon(kc), 0.7, 0.32, 0.55); nose.position.set(0, 0.5, 1.0); g.add(nose);
     const bumper = mesh(GEO.sphLo, toon(PAL.white), 0.75, 0.18, 0.3); bumper.position.set(0, 0.32, 1.25); g.add(bumper);
@@ -187,7 +188,8 @@ export class Speedway {
   }
 
   buildRacers() {
-    this.racers = GRID_ORDER.map((ri, slot) => {
+    const order = this.mp ? GRID_ORDER.filter(ri => ri !== 3) : GRID_ORDER;   // online: your friend takes Taffy's spot as a ghost
+    this.racers = order.map((ri, slot) => {
       const def = RACERS[ri];
       const row = Math.floor(slot / 2), col = slot % 2;
       const idx = N - 8 - row * 7;
@@ -203,6 +205,16 @@ export class Speedway {
       };
     });
     this.player = this.racers.find(r => r.human);
+    if (this.mp) {
+      const idx = N - 15, p = this.P[idx].clone().addScaledVector(this.Sd[idx], 2.8), T = this.T[idx];
+      this.ghost = this.makeKart({ look: this.game.oppLook || { hat: 'none', color: 'sky' } });
+      this.ghost.position.copy(p); this.ghost.rotation.y = Math.atan2(T.x, T.z); this.scene.add(this.ghost);
+      this.gk = { x: p.x, z: p.z, h: Math.atan2(T.x, T.z) };
+    }
+  }
+
+  onNet(m) {
+    if (m.t === 'k' && this.gk) { this.gk.x = m.x; this.gk.z = m.z; this.gk.h = m.h; }
   }
 
   buildHUD() {
@@ -246,6 +258,15 @@ export class Speedway {
     for (const r of this.racers) this.updateRacer(r, dt, order);
     this.collideKarts();
     this.updateItems(dt, order);
+    if (this.mp) {
+      const P0 = this.player;
+      this.netT -= dt;
+      if (this.netT <= 0) { this.netT = 0.066; this.game.net.send({ t: 'k', x: +P0.pos.x.toFixed(2), z: +P0.pos.z.toFixed(2), h: +P0.heading.toFixed(3) }); }
+      const g = this.ghost, k = 1 - Math.exp(-14 * dt);
+      g.position.x += (this.gk.x - g.position.x) * k; g.position.z += (this.gk.z - g.position.z) * k;
+      const dh = Math.atan2(Math.sin(this.gk.h - g.rotation.y), Math.cos(this.gk.h - g.rotation.y)); g.rotation.y += dh * k;
+      g.userData.driver.userData.animate(this.t, 0, 0, dt);
+    }
 
     // HUD
     const P = this.player;
@@ -358,11 +379,26 @@ export class Speedway {
     this.banner(`FINISH! ${UI.ordinal(place)}`);
     if (this.done) return; this.done = true;
     const time = this.raceT.toFixed(1);
+    if (this.mp) { const ft = +this.raceT.toFixed(2); setTimeout(() => this.mpEnd(place, ft), 1500); return; }
     setTimeout(() => this.game.finish({
       win, place, stat: win ? { key: 'racer', value: +this.raceT.toFixed(1), lower: true, label: 'time', text: `${time}s` } : null,
       title: win ? 'You Win!' : `${UI.ordinal(place)} Place`,
       sub: win ? `First across the line in ${time}s!` : 'Finish 1st to earn the star. Grab gift boxes and hit the boost pads!',
     }), 2200);
+  }
+
+  async mpEnd(place, time) {
+    UI.toast('Waiting for your friend to finish…', 4000);
+    const opp = await this.game.mpExchange({ place, time }, 150000);
+    let win, tie = false, title, sub;
+    if (this.mp.mode === 'coop') {
+      win = !!opp && place + opp.place <= 4;
+      title = win ? 'Team Victory!' : 'Not quite!';
+      sub = opp ? `You placed ${UI.ordinal(place)}, your friend ${UI.ordinal(opp.place)}. Together you need 4 or less.` : 'Your friend disconnected.';
+    } else if (!opp) { win = true; title = 'You win!'; sub = 'Your friend disconnected.'; }
+    else { win = time < opp.time; tie = time === opp.time; title = tie ? 'Photo finish!' : win ? 'You win the race!' : 'Friend wins!'; sub = `You ${time}s · Friend ${opp.time}s`; }
+    Audio.sfx(win || tie ? 'win' : 'lose');
+    this.game.finish({ win: win && !tie, tie, title, sub, stat: { key: 'racer', value: time, lower: true, label: 'time', text: `${time}s` } });
   }
 
   banner(text) {

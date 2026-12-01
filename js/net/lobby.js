@@ -1,0 +1,91 @@
+// Lobby overlay: create a room (shows a code) or join one by typing the code.
+import { Net } from './net.js';
+import { Audio } from '../engine/audio.js';
+
+const $ = id => document.getElementById(id);
+const MODE_LABEL = { vs: '⚔️ Versus', coop: '🤝 Co-op' };
+
+export const Lobby = {
+  active: false, mode: 'vs', onStart: null, onExit: null,
+
+  open({ mode, onStart, onExit }) {
+    this.mode = mode; this.onStart = onStart; this.onExit = onExit; this.active = true;
+    $('lobby').classList.remove('hidden');
+    this.menu();
+  },
+  hide() { this.active = false; $('lobby').classList.add('hidden'); },
+
+  _ui({ title, sub = '', code = '', input = false, buttons = [] }) {
+    const L = $('lobby');
+    L.querySelector('[data-k=title]').textContent = title;
+    L.querySelector('[data-k=sub]').textContent = sub;
+    const c = L.querySelector('[data-k=code]'); c.textContent = code; c.style.display = code ? '' : 'none';
+    const inp = $('lobbyInput'); inp.style.display = input ? '' : 'none';
+    const box = L.querySelector('[data-k=btns]'); box.innerHTML = '';
+    for (const b of buttons) {
+      const el = document.createElement('button');
+      el.className = 'btn' + (b.primary ? ' primary' : ''); el.textContent = b.label; el.disabled = !!b.disabled;
+      el.onclick = () => { Audio.sfx('click'); b.cb(); };
+      box.appendChild(el);
+    }
+  },
+
+  exit() { Net.onjoin = null; Net.close(); this.hide(); this.onExit && this.onExit(); },
+
+  menu() {
+    Net.onjoin = null;
+    this._ui({
+      title: MODE_LABEL[this.mode], sub: 'Play with a friend on another phone. One of you creates a room, the other enters its code.',
+      buttons: [
+        { label: '🏠 Create room', primary: true, cb: () => this.hostRoom() },
+        { label: '🔑 Join room', cb: () => this.joinRoom() },
+        { label: 'Back', cb: () => this.exit() },
+      ],
+    });
+  },
+
+  async hostRoom() {
+    this._ui({ title: 'Creating room…', buttons: [{ label: 'Cancel', cb: () => this.exit() }] });
+    try {
+      const code = await Net.host();
+      const show = connected => this._ui({
+        title: connected ? 'Friend connected! 🎉' : 'Your room code',
+        sub: connected ? 'Ready when you are.' : 'Tell your friend to tap Join room and type this code. Waiting…',
+        code,
+        buttons: [
+          ...(connected ? [{ label: `Start ${MODE_LABEL[this.mode]} match`, primary: true, cb: () => this.onStart && this.onStart(this.mode) }] : []),
+          { label: 'Cancel', cb: () => this.exit() },
+        ],
+      });
+      show(false);
+      Net.onjoin = () => { Audio.sfx('unlock'); show(true); };
+    } catch (e) { this.error(e); }
+  },
+
+  joinRoom() {
+    this._ui({
+      title: 'Enter room code', sub: 'Ask your friend for the 4 letter code.', input: true,
+      buttons: [{ label: 'Connect', primary: true, cb: () => this.doJoin() }, { label: 'Back', cb: () => this.menu() }],
+    });
+    const inp = $('lobbyInput'); inp.value = '';
+    inp.oninput = () => { inp.value = inp.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); };
+    inp.onkeydown = e => { if (e.key === 'Enter') this.doJoin(); };
+    setTimeout(() => inp.focus(), 50);
+  },
+
+  async doJoin() {
+    const code = $('lobbyInput').value.trim().toUpperCase();
+    if (code.length !== 4) { this.joinRoom(); this._ui({ title: 'Enter room code', sub: 'The code is 4 letters.', input: true, buttons: [{ label: 'Connect', primary: true, cb: () => this.doJoin() }, { label: 'Back', cb: () => this.menu() }] }); return; }
+    $('lobbyInput').blur();
+    this._ui({ title: 'Connecting…', sub: `Room ${code}`, buttons: [{ label: 'Cancel', cb: () => this.exit() }] });
+    try {
+      await Net.join(code);
+      this._ui({ title: 'Connected! 🎉', sub: 'Waiting for the host to start the match…', code, buttons: [{ label: 'Leave', cb: () => this.exit() }] });
+    } catch (e) { this.error(e); }
+  },
+
+  error(e) {
+    Net.close();
+    this._ui({ title: 'Oops', sub: (e && e.message) || 'Something went wrong.', buttons: [{ label: 'Try again', primary: true, cb: () => this.menu() }, { label: 'Back', cb: () => this.exit() }] });
+  },
+};

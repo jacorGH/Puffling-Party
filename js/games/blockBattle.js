@@ -9,6 +9,19 @@ const COLORS = { 1: '#7fd4ff', 2: '#ffd95e', 3: '#c39bff', 4: '#7fe6b5', 5: '#ff
 const TCOL = Object.fromEntries(TYPES.map((t, i) => [t, COLORS[i + 1]]));
 const ROWS = H - HIDDEN;
 
+// stand-in for the opponent's board in online matches (state arrives as snapshots)
+class RemoteBoard {
+  constructor() {
+    this.grid = Array.from({ length: H }, () => new Array(W).fill(0));
+    this.type = 'T'; this.x = 3; this.y = 0; this.rot = 0; this.dead = false; this.pending = 0; this.linesSent = 0;
+  }
+  cells(type = this.type, x = this.x, y = this.y, r = this.rot) { return ROT[type][r].map(([cx, cy]) => [x + cx, y + cy]); }
+  apply(m) {
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) this.grid[y][x] = m.g.charCodeAt(y * W + x) - 48;
+    this.type = m.p; this.x = m.x; this.y = m.y; this.rot = m.r; this.pending = m.pd; this.dead = !!m.d;
+  }
+}
+
 export class BlockBattle {
   constructor(game) {
     this.game = game; this.uses3D = false; this.paused = false;
@@ -28,9 +41,11 @@ export class BlockBattle {
     this.timeEl = L.querySelector('[data-k=time]'); this.sentEl = L.querySelector('[data-k=sent]');
     L.querySelector('.mg-pause').onclick = () => this.game.pause();
 
-    const seed = (Math.random() * 1e9) | 0;
+    this.mp = this.game.mp && this.game.mp.mode === 'vs' ? this.game.mp : null;
+    const seed = this.mp ? this.mp.seed : (Math.random() * 1e9) | 0;
     this.me = new Board(seededRandom(seed));
-    this.cpu = new Board(seededRandom(seed)); // same piece order = fair
+    this.cpu = this.mp ? new RemoteBoard() : new Board(seededRandom(seed)); // same piece order = fair
+    this.snapT = 0;
     this.cpuRng = seededRandom(seed ^ 0x9e3779b9);
     this.t = 0; this.running = false; this.over = false;
     this.parts = []; this.shots = []; this.shake = { me: 0, cpu: 0 }; this.flash = [];
@@ -121,6 +136,7 @@ export class BlockBattle {
     }
     if (r.sent > 0) {
       foe.pending += r.sent;
+      if (isMe && this.mp) this.game.net.send({ t: 'atk', n: r.sent });
       this.shots.push({ fromMe: isMe, t: 0, n: r.sent });
       Audio.sfx('attack');
       if (r.cleared >= 4) this.showBanner(isMe ? 'SUPER COMBO!' : 'Ouch!');
@@ -155,7 +171,7 @@ export class BlockBattle {
 
     // CPU
     const cpu = this.cpu;
-    if (!cpu.dead) {
+    if (!this.mp && !cpu.dead) {
       if (cpu.pieces !== this.cpuLast) { this.cpuLast = cpu.pieces; this.cpuPlan = choosePlan(cpu, this.cpuRng, 0.03, 0.15); this.cpuThink = 0.3; }
       if (this.cpuThink > 0) this.cpuThink -= dt;
       else {
@@ -182,6 +198,8 @@ export class BlockBattle {
       }
     }
 
+    if (this.mp) { this.snapT -= dt; if (this.snapT <= 0 || this.me.dead) { this.snapT = 0.1; this.sendSnap(); } }
+
     // HUD
     const s = Math.floor(this.t);
     this.timeEl.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -189,12 +207,28 @@ export class BlockBattle {
 
     if (this.me.dead || cpu.dead) {
       this.over = true;
+      if (this.mp) this.sendSnap();
       const win = cpu.dead && !this.me.dead;
       Audio.sfx(win ? 'win' : 'lose');
       this.showBanner(win ? 'K.O.!' : 'Topped out!');
-      setTimeout(() => this.game.finish({ win, stat: { key: 'puzzle', value: this.me.linesSent, label: 'lines sent', text: `${this.me.linesSent} lines` }, title: win ? 'You Win!' : 'So close!', sub: win ? `Blockbun topped out! You sent ${this.me.linesSent} lines.` : 'Blockbun wins this round. Try clearing 2+ lines at once to attack!' }), 1400);
+      setTimeout(() => this.game.finish({ win, stat: { key: 'puzzle', value: this.me.linesSent, label: 'lines sent', text: `${this.me.linesSent} lines` }, title: win ? 'You Win!' : 'So close!', sub: this.mp ? (win ? `Your friend topped out! You sent ${this.me.linesSent} lines.` : 'You topped out. Clear 2+ lines at once to send junk!') : win ? `Blockbun topped out! You sent ${this.me.linesSent} lines.` : 'Blockbun wins this round. Try clearing 2+ lines at once to attack!' }), 1400);
     }
     this.updateFx(dt);
+  }
+
+  sendSnap() {
+    const b = this.me; let g = '';
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) g += b.grid[y][x];
+    this.game.net.send({ t: 'bs', g, p: b.type, x: b.x, y: b.y, r: b.rot, pd: b.pending, d: b.dead ? 1 : 0 });
+  }
+
+  onNet(m) {
+    if (!this.mp || this.over && m.t !== 'bs') return;
+    if (m.t === 'bs') this.cpu.apply(m);
+    else if (m.t === 'atk') {
+      this.me.pending += m.n; this.shots.push({ fromMe: false, t: 0, n: m.n }); Audio.sfx('attack');
+      this.showBanner('Incoming! 💣');
+    }
   }
 
   updateFx(dt) {
@@ -314,7 +348,7 @@ export class BlockBattle {
     // rival label
     const C = this.L.cpu;
     g.fillStyle = '#7a52c9'; g.font = `700 ${Math.max(12, this.cell * 0.5)}px Fredoka, ui-rounded, sans-serif`;
-    g.fillText('🐰 Blockbun', C.x + W * C.c / 2, C.y - 12);
+    g.fillText(this.mp ? '🧑 Friend' : '🐰 Blockbun', C.x + W * C.c / 2, C.y - 12);
 
     // attack shots
     for (const s of this.shots) {

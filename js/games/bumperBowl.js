@@ -26,6 +26,8 @@ export class BumperBowl {
     this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 300);
     setupLights(sc);
     this.rnd = seededRandom((Math.random() * 1e9) | 0);
+    this.mp = this.game.mp || null; this.host = !this.mp || this.mp.isHost;
+    this.rin = { x: 0, z: 0, d: false, age: 0 }; this.snap = null; this.sendT = 0; this.inT = 0; this.dashLatch = false;
     this.t = 0; this.running = false; this.over = false;
 
     // sea of clouds far below
@@ -60,13 +62,18 @@ export class BumperBowl {
 
     // fighters
     const starts = [[0, 3.2], [3.2, 0], [0, -3.2], [-3.2, 0]];
-    this.fighters = FIGHTERS.map((def, i) => {
-      const m = makePuffling(def.human ? lookOpts(Save.data.look) : { color: def.head, accent: def.body, hat: def.hat || null, hatColor: def.hatColor || PAL.hot, ears: def.ears || 'round' });
+    const defs = FIGHTERS.map(d => ({ ...d }));
+    if (this.mp) {   // online: you and your friend are fighters 0/1 (host = 0), Bumbo steps aside
+      const me = this.mp.isHost ? 0 : 1, other = 1 - me;
+      defs[me] = { name: 'You', human: true }; defs[other] = { name: 'Friend', remote: true, look: this.game.oppLook || { hat: 'none', color: 'sky' } };
+    }
+    this.fighters = defs.map((def, i) => {
+      const m = makePuffling(def.look ? lookOpts(def.look) : def.human ? lookOpts(Save.data.look) : { color: def.head, accent: def.body, hat: def.hat || null, hatColor: def.hatColor || PAL.hot, ears: def.ears || 'round' });
       m.scale.setScalar(1.05);
       const [x, z] = starts[i]; m.position.set(x, 0, z); m.rotation.y = Math.atan2(-x, -z); sc.add(m);
-      return { def, mesh: m, human: !!def.human, x, z, vx: 0, vz: 0, y: 0, vy: 0, alive: true, falling: false, dashT: 0, dashCd: 0.5, kbT: 0, big: 0, place: 0, tgt: null, retarget: 0, wob: this.rnd() * 6, speed: 0 };
+      return { def, mesh: m, human: !!def.human, remote: !!def.remote, x, z, vx: 0, vz: 0, y: 0, vy: 0, alive: true, falling: false, dashT: 0, dashCd: 0.5, kbT: 0, big: 0, place: 0, tgt: null, retarget: 0, wob: this.rnd() * 6, speed: 0 };
     });
-    this.player = this.fighters[0];
+    this.player = this.fighters[this.mp && !this.mp.isHost ? 1 : 0];
     this.berry = null; this.berryT = 9;
 
     const L = this.game.layer;
@@ -88,6 +95,7 @@ export class BumperBowl {
   update(dt) {
     if (this.paused) return;
     this.t += dt;
+    if (this.mp && !this.host) return this.guestUpdate(dt);
     if (this.running && !this.over) {
       this.updateCrumble(dt);
       this.updateBerry(dt);
@@ -97,6 +105,7 @@ export class BumperBowl {
     this.updateTiles(dt);
     for (const f of this.fighters) this.updateFighter(f, dt);
     this.collide();
+    if (this.mp) this.hostSend(dt);
     for (const b of this.balloons) b.position.y += Math.sin(this.t + b.position.x) * dt * 0.3;
   }
 
@@ -169,12 +178,16 @@ export class BumperBowl {
     const ok = [...this.tiles.values()].filter(t => t.state === 'solid' && t.d < R * 0.75);
     if (!ok.length) return;
     const t = ok[Math.floor(this.rnd() * ok.length)];
+    this.makeBerry(t.x, t.z);
+  }
+
+  makeBerry(x, z) {
     const g = new THREE.Group();
     const ball = mesh(GEO.sph, toon(PAL.hot), 0.38); g.add(ball);
     for (let i = 0; i < 6; i++) { const s = mesh(GEO.sphLo, toon(PAL.butter), 0.05); const a = i * 1.05; s.position.set(Math.cos(a) * 0.3, Math.sin(i) * 0.15, Math.sin(a) * 0.3); g.add(s); }
     const leaf = mesh(GEO.sph, toon(PAL.leaf), 0.22, 0.06, 0.12); leaf.position.y = 0.38; g.add(leaf);
-    g.position.set(t.x, 0.6, t.z); this.scene.add(g);
-    this.berry = { mesh: g, x: t.x, z: t.z };
+    g.position.set(x, 0.6, z); this.scene.add(g);
+    this.berry = { mesh: g, x, z };
   }
 
   aiDir(f, dt) {
@@ -189,7 +202,7 @@ export class BumperBowl {
       if (f.retarget <= 0 || !f.tgt || !f.tgt.alive || f.tgt.falling) {
         f.retarget = 2 + this.rnd() * 2;
         const others = this.fighters.filter(o => o !== f && o.alive && !o.falling);
-        f.tgt = others.find(o => o.human && this.rnd() < 0.45) || others[Math.floor(this.rnd() * others.length)] || null;
+        f.tgt = others.find(o => (o.human || o.remote) && this.rnd() < 0.45) || others[Math.floor(this.rnd() * others.length)] || null;
         if (this.berry && this.rnd() < 0.5) f.tgt = { x: this.berry.x, z: this.berry.z, alive: true, berry: true };
       }
       if (f.tgt) {
@@ -213,6 +226,7 @@ export class BumperBowl {
     let ix = 0, iz = 0, dash = false;
     if (this.running && !this.over && !f.falling) {
       if (f.human) { ix = Input.move.x; iz = -Input.move.y; dash = Input.pressed.a; }
+      else if (f.remote) { this.rin.age += dt; if (this.rin.age < 1.2) { ix = this.rin.x; iz = this.rin.z; } dash = this.rin.d; this.rin.d = false; }
       else { const a = this.aiDir(f, dt); ix = a.x; iz = a.z; dash = a.dash; }
     }
     f.dashT -= dt; f.dashCd -= dt; f.kbT -= dt; f.big = Math.max(0, f.big - dt);
@@ -236,7 +250,10 @@ export class BumperBowl {
       f.vx *= Math.exp(-1 * dt); f.vz *= Math.exp(-1 * dt);
       if (f.y < -16) this.eliminate(f);
     }
-    // visuals
+    this.visual(f, dt);
+  }
+
+  visual(f, dt) {
     const m = f.mesh;
     m.position.set(f.x, f.y, f.z);
     f.speed = Math.hypot(f.vx, f.vz);
@@ -278,6 +295,7 @@ export class BumperBowl {
     f.place = left.length + 1;
     this.aliveEl.textContent = `Puffs left: ${left.length}`;
     if (this.over) return;
+    if (this.mp) { this.mpElim(f); return; }
     if (f.human) {
       this.over = true; Audio.sfx('lose'); this.banner('Bonk! You fell!');
       setTimeout(() => this.game.finish({ win: false, place: f.place, title: `${UI.ordinal(f.place)} Place`, sub: 'Dash (Ⓐ) into rivals near the edge, and keep off the flashing tiles!' }), 1500);
@@ -289,6 +307,105 @@ export class BumperBowl {
       setTimeout(() => { this.banner('Last Puff Standing!'); }, 300);
       setTimeout(() => this.game.finish({ win: true, place: 1, stat: { key: 'arena', value: Math.floor(this.t), label: 'survival', text: `${Math.floor(this.t)}s` }, title: 'You Win!', sub: `Last puff standing after ${Math.floor(this.t)}s!` }), 1700);
     }
+  }
+
+
+  // ---------------------------------------------------------------- online (host runs the sim, guest mirrors it)
+  nameFor(f, forGuest) {
+    const i = this.fighters.indexOf(f);
+    if (i < 2) return i === (forGuest ? 1 : 0) ? 'You' : 'Friend';
+    return f.def.name;
+  }
+
+  mpElim(f) {
+    const F = this.fighters, hum = F.filter(o => o.human || o.remote), hAlive = hum.filter(o => o.alive);
+    const cpuAlive = F.filter(o => !o.human && !o.remote && o.alive);
+    const txt = g => `${this.nameFor(f, g)} ${f.human || f.remote ? 'fell!' : 'is out!'}`;
+    this.banner(txt(false)); this.game.net.send({ t: 'bn', text: txt(true) });
+    const coop = this.mp.mode === 'coop';
+    if (coop) {
+      if (!hAlive.length) this.mpEnd({ team: false });
+      else if (!cpuAlive.length) this.mpEnd({ team: true });
+    } else if (f.human || f.remote) {
+      if (hAlive.length === 1) this.mpEnd({ winner: hAlive[0] });
+      else if (!hAlive.length) this.mpEnd({ tie: true });
+    }
+  }
+
+  mpEnd(o) {
+    this.over = true;
+    const coop = this.mp.mode === 'coop', secs = Math.floor(this.t);
+    const mk = guest => {
+      if (coop) return { win: o.team, tie: false, title: o.team ? 'Team Bump!' : 'Bonk!', sub: o.team ? `You cleared the arena together in ${secs}s!` : 'Both of you fell. Stick together and dash the rivals off!' };
+      if (o.tie) return { win: false, tie: true, title: 'Double bonk!', sub: 'You both fell at the same time.' };
+      const iWon = o.winner === this.fighters[guest ? 1 : 0];
+      return { win: iWon, tie: false, title: iWon ? 'You Win!' : 'Bonk!', sub: iWon ? `Your friend fell after ${secs}s. Last human standing!` : 'You fell first. Dash (Ⓐ) at the edge and avoid flashing tiles!' };
+    };
+    const g = mk(true), h = mk(false);
+    this.game.net.send({ t: 'end', r: g });
+    this.finishWith(h);
+  }
+
+  finishWith(r) {
+    this.over = true; Audio.sfx(r.win || r.tie ? 'win' : 'lose');
+    setTimeout(() => this.game.finish({ ...r, stat: r.win ? { key: 'arena', value: Math.floor(this.t), label: 'survival', text: `${Math.floor(this.t)}s` } : null }), 1400);
+  }
+
+  onNet(m) {
+    if (!this.mp) return;
+    if (this.host) {
+      if (m.t === 'in') { this.rin.x = m.x; this.rin.z = m.z; this.rin.d = this.rin.d || !!m.d; this.rin.age = 0; }
+    } else if (m.t === 'st') this.snap = m;
+    else if (m.t === 'bn') this.banner(m.text);
+    else if (m.t === 'end' && !this.over) this.finishWith(m.r);
+  }
+
+  hostSend(dt) {
+    this.sendT -= dt; if (this.sendT > 0) return; this.sendT = 0.05;
+    const r2 = v => Math.round(v * 100) / 100;
+    let tl = ''; for (const t of this.tiles.values()) tl += t.state === 'solid' ? 's' : t.state === 'shake' ? 'k' : t.state === 'fall' ? 'f' : 'g';
+    this.game.net.send({
+      t: 'st', tl, b: this.berry ? [r2(this.berry.x), r2(this.berry.z)] : 0, run: this.running ? 1 : 0, tm: r2(this.t),
+      f: this.fighters.map(f => [r2(f.x), r2(f.z), r2(f.y), r2(f.vx), r2(f.vz), f.alive ? 1 : 0, f.falling ? 1 : 0, f.dashT > 0 ? 1 : 0, f.big > 0 ? 1 : 0]),
+    });
+  }
+
+  guestUpdate(dt) {
+    // send my controls
+    this.dashLatch = this.dashLatch || Input.pressed.a;
+    this.inT -= dt;
+    if (this.inT <= 0 && this.running && !this.over) {
+      this.inT = 0.033;
+      this.game.net.send({ t: 'in', x: +Input.move.x.toFixed(2), z: +(-Input.move.y).toFixed(2), d: this.dashLatch ? 1 : 0 });
+      this.dashLatch = false;
+    }
+    const sn = this.snap;
+    if (sn) {
+      const k = 1 - Math.exp(-16 * dt);
+      sn.f.forEach((a, i) => {
+        const f = this.fighters[i];
+        const wasFalling = f.falling;
+        f.x += (a[0] - f.x) * k; f.z += (a[1] - f.z) * k; f.y = a[2]; f.vx = a[3]; f.vz = a[4];
+        f.alive = !!a[5]; f.falling = !!a[6]; f.dashT = a[7] ? 0.2 : 0; f.big = a[8] ? 1 : 0;
+        if (!f.alive) f.mesh.visible = false;
+        if (f.falling && !wasFalling && i === 1) Audio.sfx('fall');
+      });
+      this.aliveEl.textContent = `Puffs left: ${sn.f.filter(a => a[5]).length}`;
+      const s = Math.floor(sn.tm); this.timeEl.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+      let i = 0;
+      for (const t of this.tiles.values()) {
+        const c = sn.tl[i++];
+        if (c === 'k' && t.state === 'solid') { t.state = 'shake'; t.t = 1.1; }
+        else if (c === 'f' && (t.state === 'solid' || t.state === 'shake')) { t.state = 'fall'; t.vy = 0; t.spin = (this.rnd() - 0.5) * 4; t.mesh.material = toon(t.col); Audio.sfx('crack'); }
+        else if (c === 'g' && t.state !== 'gone') { t.state = 'gone'; t.mesh.visible = false; }
+      }
+      if (sn.b && !this.berry) this.makeBerry(sn.b[0], sn.b[1]);
+      else if (!sn.b && this.berry) { this.scene.remove(this.berry.mesh); this.berry = null; }
+      if (this.berry) { this.berry.mesh.rotation.y += dt * 2; this.berry.mesh.position.y = 0.6 + Math.sin(this.t * 4) * 0.12; }
+    }
+    this.updateTiles(dt);
+    for (const f of this.fighters) if (f.alive || f.falling) this.visual(f, dt);
+    for (const b of this.balloons) b.position.y += Math.sin(this.t + b.position.x) * dt * 0.3;
   }
 
   banner(text) {

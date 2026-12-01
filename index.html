@@ -16,6 +16,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
 </script>
@@ -95,11 +96,21 @@
     <div class="menu">
       <button class="btn primary big" id="btnStart">▶ Adventure</button>
       <button class="btn big" id="btnParty">🎉 Party Mode</button>
-      <button class="btn big" disabled>🤝 Co-op <span class="soon">P2P soon</span></button>
-      <button class="btn big" disabled>⚔️ Versus <span class="soon">P2P soon</span></button>
+      <button class="btn big" id="btnCoop">🤝 Co-op <span class="soon">online</span></button>
+      <button class="btn big" id="btnVs">⚔️ Versus <span class="soon">online</span></button>
     </div>
     <div class="loading" id="loading">Loading…</div>
     <div class="ver">v0.2</div>
+  </div>
+</div>
+
+<div id="lobby" class="overlay hidden">
+  <div class="card pop">
+    <div class="res-title" data-k="title"></div>
+    <div class="res-sub" data-k="sub"></div>
+    <div class="lobby-code" data-k="code"></div>
+    <input id="lobbyInput" maxlength="4" placeholder="ABCD" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false">
+    <div class="res-btns col" data-k="btns"></div>
   </div>
 </div>
 

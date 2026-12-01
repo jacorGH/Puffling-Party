@@ -54,14 +54,26 @@ js/games/blockBattle.js / speedway.js / bumperBowl.js / cupcakeCatch.js / skyHop
 ### Adding a minigame
 Create a class with `start()`, `update(dt)`, `render(renderer)`, `resize(w,h)`, `dispose()`, `uses3D` and `paused`. When the match ends, call `this.game.finish({ win, title, sub })`. A result can include `stat` (best-score tracking) and `bonusCoins`. Register it in `MINIGAMES` in `main.js` (Party Mode picks it up automatically), then add an island and give an NPC `fn: () => this.talkGame('<id>')` in the overworld.
 
-## Roadmap: P2P Co-op and Versus
-The code is already set up for this:
-- Every player is driven by an input snapshot (`Input.snapshot()` → `{x, y, a, b, ap, bp}`). A remote peer just supplies the same shape.
-- Block Battle's rules (`blockCore.js`) are DOM-free and seeded, so both peers can simulate identical boards from the same seed and exchange only inputs.
-- Racers and fighters are lists of `{human | cpu}` entries, so a `remote` kind can slot in.
+## Online Co-op and Versus (P2P)
+Two players, any two devices. From the title screen tap **Co-op** or **Versus**:
+1. One player taps **Create room** and reads out the 4-letter code.
+2. The other taps **Join room** and types it in.
+3. The host's game picks a 3-round playlist and both phones play it together. Win a round = 3 pts, tie = 1 (Versus), loss = 0. Points turn into coins at the end.
 
-Plan:
-1. **Lobby:** PeerJS room code (same approach as N6PhO). The host is authoritative.
-2. **Versus:** start with Block Battle (input-only lockstep), then Bumper Bowl and Speedway (host simulates, clients send inputs, host broadcasts state at 20 Hz with interpolation).
-3. **Co-op:** a second Puffling in the overworld, shared progress, plus co-op puzzles (two-player pressure pads) and team minigames.
-4. **Party mode:** a playlist of minigames with a score tally.
+Rules per game:
+- **Block Battle (VS):** both sides play from the same piece seed; boards are mirrored live and line clears send junk.
+- **Cupcake Catch:** same seeded drops. VS: higher score wins. Co-op: combined score must reach the goal.
+- **Sky Hop:** same seeded course with a ghost of your friend. VS: finish first / fastest. Co-op: 5 shared hearts, both must finish.
+- **Speedway:** your friend's kart replaces Taffy. VS: best time wins. Co-op: your two places must sum to 4 or less.
+- **Bumper Bowl:** host simulates, guest sends input. VS: last human standing. Co-op: knock out all the CPUs.
+
+Notes and limits:
+- Uses PeerJS (public broker) with STUN only, no TURN. Strict or carrier NATs can fail to connect; try Wi-Fi on one side.
+- Online matches don't pause. The pause menu only offers Leave Match.
+- Online play is minigame-based. Roaming the overworld together is not implemented.
+
+Code map: `js/net/net.js` (PeerJS wrapper), `js/net/lobby.js` (lobby UI), `main.js` (`mp*` flow), and each game's `onNet(msg)`.
+
+## Roadmap
+1. **Co-op overworld:** a second Puffling roaming together, shared progress, two-player pressure-pad puzzles.
+2. **3-4 player rooms** and a TURN server option for strict NATs.

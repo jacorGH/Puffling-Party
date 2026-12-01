@@ -136,3 +136,11 @@ i.confetti{position:fixed;top:-20px;z-index:95;pointer-events:none;animation:con
 .hop-touch{position:fixed;inset:0;touch-action:none}
 .hop-bar{position:fixed;left:50%;transform:translateX(-50%);top:calc(var(--sat) + 62px);width:min(260px,52vw);height:12px;border-radius:8px;background:rgba(255,255,255,.7);overflow:hidden;pointer-events:none!important}
 .hop-bar>i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ff9cc8,#ff5fa2);border-radius:8px}
+
+/* ---------- multiplayer ---------- */
+#lobby{z-index:80}
+.lobby-code{font-size:58px;font-weight:700;letter-spacing:10px;color:var(--hot);text-shadow:0 4px 0 #ffd6ea;margin:12px 0 4px;padding-left:10px}
+#lobbyInput{-webkit-user-select:text;user-select:text;width:100%;font:700 40px Fredoka,ui-rounded,sans-serif;letter-spacing:10px;text-align:center;text-transform:uppercase;border:3px solid #ffd6ea;border-radius:18px;padding:8px 0 8px 10px;margin:14px 0 4px;color:var(--ink);outline:none;background:#fff8fc}
+#lobbyInput:focus{border-color:var(--hot)}
+#lobby .res-sub{font-size:16px}
+#lobby .res-btns{margin-top:14px}

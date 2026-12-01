@@ -16,15 +16,23 @@ export class SkyHop {
     S.background = new THREE.Color(0xbfe9ff); S.fog = new THREE.Fog(0xbfe9ff, 60, 150);
     this.camera = new THREE.PerspectiveCamera(62, 1, 0.1, 300);
     setupLights(S);
-    this.rnd = seededRandom((Math.random() * 1e9) | 0);
-    this.t = 0; this.z = 0; this.x = 0; this.y = 0; this.vy = 0; this.lane = 1; this.hearts = 3; this.coins = 0;
+    this.mp = this.game.mp || null;
+    this.coop = !!this.mp && this.mp.mode === 'coop';
+    this.maxHearts = this.coop ? 5 : 3;
+    this.rnd = seededRandom(this.mp ? this.mp.seed : (Math.random() * 1e9) | 0);
+    this.runT = 0; this.netT = 0;
+    this.t = 0; this.z = 0; this.x = 0; this.y = 0; this.vy = 0; this.lane = 1; this.hearts = this.maxHearts; this.coins = 0;
     this.inv = 0; this.speedMul = 1; this.running = false; this.over = false; this.endT = 0;
     this.build();
     this.player = makePuffling(lookOpts(Save.data.look)); this.player.scale.setScalar(1.15); S.add(this.player);
+    if (this.mp) {
+      this.ghost = makePuffling(lookOpts(this.game.oppLook || { hat: 'none', color: 'sky' })); this.ghost.scale.setScalar(1.15);
+      this.ghost.position.set(0, 0, 0); S.add(this.ghost); this.gt = { x: 0, y: 0, z: 0 };
+    }
 
     const L = this.game.layer;
     L.innerHTML = `<div class="hop-touch"></div>
-      <div class="mg-top"><div class="mg-pill" data-k="hearts">❤️❤️❤️</div><div class="mg-pill" data-k="coins">🪙 0</div></div>
+      <div class="mg-top"><div class="mg-pill" data-k="hearts">${'❤️'.repeat(this.maxHearts)}</div><div class="mg-pill" data-k="coins">🪙 0</div></div>
       <div class="hop-bar"><i></i></div><button class="round mg-pause">⏸</button>`;
     this.heartsEl = L.querySelector('[data-k=hearts]'); this.coinsEl = L.querySelector('[data-k=coins]'); this.barEl = L.querySelector('.hop-bar>i');
     L.querySelector('.mg-pause').onclick = () => this.game.pause();
@@ -153,6 +161,7 @@ export class SkyHop {
     const P = this.player, prog = Math.min(1, this.z / LEN);
     if (this.running && !this.over) {
       this.inv = Math.max(0, this.inv - dt);
+      this.runT += dt;
       const base = 15 + prog * 9;
       this.speedMul += (1 - this.speedMul) * Math.min(1, dt * 1.5);
       this.z += base * this.speedMul * dt;
@@ -177,7 +186,7 @@ export class SkyHop {
         if (Math.abs(LANES[k.lane] - this.x) < 1.3 && Math.abs(k.y - (this.y + 0.9)) < 1.5) {
           k.taken = true; k.mesh.visible = false;
           if (k.kind === 'coin') { this.coins++; Audio.sfx('coin'); this.coinsEl.textContent = `🪙 ${this.coins}`; }
-          else { this.hearts = Math.min(3, this.hearts + 1); Audio.sfx('item'); this.showHearts(); }
+          else { this.hearts = Math.min(this.maxHearts, this.hearts + 1); Audio.sfx('item'); this.showHearts(); if (this.coop) this.game.net.send({ t: 'heal' }); }
         }
       }
       if (this.z >= LEN) this.finishRun(true);
@@ -188,22 +197,57 @@ export class SkyHop {
     P.userData.rig.rotation.x = this.inv > 0 && this.hearts > 0 ? 0 : 0.18;
     P.visible = !(this.inv > 0 && Math.floor(this.t * 14) % 2 === 0);
     P.userData.animate(this.t, this.running ? 1.4 : 0, this.y, dt);
+    if (this.mp) {
+      this.netT -= dt;
+      if (this.netT <= 0) { this.netT = 0.066; this.game.net.send({ t: 'p', x: +this.x.toFixed(2), y: +this.y.toFixed(2), z: +this.z.toFixed(1) }); }
+      const k = 1 - Math.exp(-14 * dt), G = this.ghost, T = this.gt;
+      G.position.x += (T.x - G.position.x) * k; G.position.z += (T.z - G.position.z) * k; G.position.y = 0;
+      G.userData.animate(this.t, 1.4, T.y, dt);
+    }
     this.barEl.style.width = (prog * 100).toFixed(1) + '%';
     this.updateCamera(dt);
   }
 
   hit() {
+    if (this.coop) this.game.net.send({ t: 'hit' });
     this.hearts--; this.inv = 1.6; this.speedMul = 0.55; this.vy = Math.max(this.vy, 7);
     Audio.sfx('bump'); this.showHearts();
-    if (this.hearts <= 0) this.finishRun(false);
+    if (this.hearts <= 0) { if (this.coop) this.game.net.send({ t: 'fail' }); this.finishRun(false); }
   }
-  showHearts() { this.heartsEl.textContent = '❤️'.repeat(Math.max(0, this.hearts)) + '🤍'.repeat(Math.max(0, 3 - this.hearts)); }
+  showHearts() { this.heartsEl.textContent = '❤️'.repeat(Math.max(0, this.hearts)) + '🤍'.repeat(Math.max(0, this.maxHearts - this.hearts)); }
+
+  onNet(m) {
+    if (!this.mp) return;
+    if (m.t === 'p') { this.gt.x = m.x; this.gt.y = m.y; this.gt.z = m.z; if (this.ghost.position.z === 0) this.ghost.position.set(m.x, 0, m.z); }
+    else if (m.t === 'hit' && this.coop) { this.hearts--; this.showHearts(); Audio.sfx('bump'); if (this.hearts <= 0) this.finishRun(false); }
+    else if (m.t === 'heal' && this.coop) { this.hearts = Math.min(this.maxHearts, this.hearts + 1); this.showHearts(); Audio.sfx('item'); }
+    else if (m.t === 'fail' && this.coop) this.finishRun(false);
+    else if (m.t === 'final' && !this.coop && m.d && m.d.fin && !this.over) this.finishRun(false);   // friend crossed the line first
+  }
+
+  async mpEnd(win, dist) {
+    const mine = { fin: win, dist, time: +this.runT.toFixed(2) };
+    if (!(this.coop && !win)) UI.toast('Waiting for your friend…', 4000);
+    const opp = await this.game.mpExchange(mine, 150000);
+    let w, tie = false, title, sub;
+    if (this.coop) {
+      w = !!opp && mine.fin && opp.fin;
+      title = w ? 'Team Hop!' : 'Oh no!';
+      sub = w ? `You both made it with ${this.hearts} shared heart${this.hearts === 1 ? '' : 's'} left!` : 'The team ran out of hearts, or someone fell short. Share the hearts wisely!';
+    } else if (!opp) { w = true; title = 'You win!'; sub = 'Your friend disconnected.'; }
+    else if (mine.fin !== opp.fin) { w = mine.fin; title = w ? 'You made it first!' : 'Friend wins!'; sub = w ? `You reached the finish in ${mine.time}s!` : 'Your friend reached the finish first.'; }
+    else if (mine.fin) { w = mine.time < opp.time; tie = mine.time === opp.time; title = tie ? 'Photo finish!' : w ? 'You win!' : 'Friend wins!'; sub = `You ${mine.time}s · Friend ${opp.time}s`; }
+    else { w = mine.dist > opp.dist; tie = mine.dist === opp.dist; title = tie ? 'A draw!' : w ? 'You went farther!' : 'Friend went farther!'; sub = `You ${mine.dist}m · Friend ${opp.dist}m`; }
+    Audio.sfx(w || tie ? 'win' : 'lose');
+    this.game.finish({ win: w && !tie, tie, title, sub, bonusCoins: Math.floor(this.coins / 3), stat: { key: 'hop', value: dist, label: 'distance', text: `${dist}m` } });
+  }
 
   finishRun(win) {
     if (this.over) return;
     this.over = true; this.win = win; this.endT = 0;
     Audio.sfx(win ? 'win' : 'lose');
     const dist = Math.min(LEN, Math.round(this.z));
+    if (this.mp) { setTimeout(() => this.mpEnd(win, dist), win ? 900 : 600); return; }
     setTimeout(() => this.game.finish({
       win, title: win ? 'You Made It!' : 'Oh no!', bonusCoins: Math.floor(this.coins / 3),
       sub: win ? `Reached the finish with ${this.hearts} heart${this.hearts === 1 ? '' : 's'} and ${this.coins} coins!` : `You ran ${dist}m of ${LEN}m. Jump over low bars, switch lanes for tall walls!`,
