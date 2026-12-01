@@ -126,7 +126,7 @@ export class Overworld {
       b.seg = { ax, az, bx, bz };
       const g = new THREE.Group(); g.position.set((ax + bx) / 2, 0, (az + bz) / 2); g.rotation.y = Math.atan2(ux, uz); S.add(g);
       const mat = deckMat.clone(); mat.map = deckTex.clone(); mat.map.needsUpdate = true; mat.map.repeat.set(1, L / 1.6);
-      const deck = new THREE.Mesh(GEO.box, mat); deck.scale.set(BW * 2, 0.5, L); deck.position.y = -0.25; g.add(deck);
+      const deck = new THREE.Mesh(GEO.box, mat); deck.scale.set(BW * 2, 0.5, L); deck.position.y = -0.33; // top sits just under the island frosting so ends don't z-fight g.add(deck);
       for (let z = -L / 2 + 0.6, i = 0; z < L / 2; z += 1.8, i++) {
         for (const s of [-1, 1]) {
           const gd = mesh(GEO.sphLo, toon(gum[(i + (s > 0 ? 2 : 0)) % gum.length]), 0.28, 0.34, 0.28);

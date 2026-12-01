@@ -286,7 +286,7 @@ class Game {
     if (this.busy) return;
     Audio.unlock(); Audio.sfx('click');
     if (adv) UI.modal = true;
-    Lobby.open({ mode, onStart: m => adv ? this.hostRoam() : this.hostStart(m), onExit: () => { if (adv) UI.modal = false; } });
+    Lobby.open({ mode, onStart: m => (adv || m === 'coop') ? this.hostRoam() : this.hostStart(m), onExit: () => { if (adv) UI.modal = false; } });
   }
 
   hostRoam() {
@@ -296,7 +296,7 @@ class Game {
   }
 
   beginRoam(msg, isHost) {
-    this.mp = { mode: 'coop', ids: [], round: 0, pts: 0, oppPts: 0, isHost, seed: 0, oppFinal: null, resolver: null, roam: true, adv: true, last: null };
+    this.mp = { mode: 'coop', ids: [], round: 0, pts: 0, oppPts: 0, isHost, seed: 0, oppFinal: null, resolver: null, roam: true, adv: this.state === 'world', last: null };
     Lobby.hide(); UI.modal = false;
     this.enterRoam();
   }
@@ -367,6 +367,7 @@ class Game {
         break;
       case 'roam': if (m) this.enterRoam(); break;
       case 'back': if (m) this.mpBackToWorld(); break;
+      case 'prog': this.mergeStars(msg.stars); break;
       case 'w': case 'em': this.world.onNet(msg); break;
       case 'go': if (m) this.mpGo(msg.i, msg.seed); break;
       case 'intro': if (m) this.mpToIntro(msg.i); break;
@@ -471,7 +472,17 @@ class Game {
       this.resize();
     });
     this.busy = false;
+    Net.send({ t: 'prog', stars: Object.keys(Save.data.stars).filter(k => Save.data.stars[k]) });   // shared adventure: pool our stars
     UI.toast('Roaming together! Talk to a game host to play 🤝', 3500);
+  }
+
+  // Co-op shares star progress: every star either player has opens the gates for both.
+  mergeStars(ids) {
+    let got = 0;
+    for (const id of ids || []) if (id in MINIGAMES && Save.giveStar(id)) got++;
+    if (!got) return;
+    this.world.refreshGates(true); UI.setHud({ stars: Save.starCount() });
+    UI.toast(`Your friend shared ${got} ⭐ with you!`, 3000);
   }
 
   roamPlay(id) {

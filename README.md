@@ -69,6 +69,8 @@ Rules per game:
 
 After the 3 rounds, tap **Keep playing**. The host can start another random set, **pick any single game**, or (Co-op) **Roam the world together**.
 
+Co-op (from the title or the world HUD) drops you straight into a shared adventure: your stars are pooled, so a star either of you has opens the gates for both, and co-op wins give ⭐ to both of you.
+
 Co-op from the adventure: tap the 🤝 button in the world HUD, create or join a room, and you both roam together. Leaving returns you to your own world. Every Leave button asks first, since it closes the session for both players.
 
 Roaming: both Pufflings appear in the overworld. Either of you can talk to a game host (Blockbun is VS-only, so the four co-op games) and the match starts for both. A co-op win earns the team ⭐ on each phone, which opens gates as normal. Tap the emote buttons (❤️ 👋 🎉 📍) to wave at each other. Your friend shows as a blue dot on the minimap and wears a "Friend" tag. Pause > Leave Session ends it.
