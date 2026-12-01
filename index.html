@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Puffling Party">
+<meta name="theme-color" content="#ffc6e0">
+<title>Puffling Party</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="mgLayer"></div>
+
+<!-- World HUD -->
+<div id="hud" class="hidden">
+  <div class="hud-left">
+    <div class="pill"><span class="ico">⭐</span><span id="hudStars">0</span></div>
+    <div class="pill"><span class="ico coin"></span><span id="hudCoins">0</span></div>
+  </div>
+  <div class="hud-right">
+    <button id="btnMute" class="round" aria-label="Sound">🔊</button>
+    <button id="btnPause" class="round" aria-label="Pause">⏸</button>
+  </div>
+</div>
+
+<!-- Touch controls (shared by world + 3D minigames) -->
+<div id="controls" class="hidden">
+  <div id="joyZone"><div id="joyBase"><div id="joyKnob"></div></div></div>
+  <div id="btns">
+    <button id="btnB" class="act b">Run</button>
+    <button id="btnA" class="act a">Jump</button>
+  </div>
+</div>
+
+<div id="prompt" class="hidden"></div>
+
+<div id="dialog" class="hidden">
+  <div class="dlg-name"></div>
+  <div class="dlg-text"></div>
+  <div class="dlg-choices"></div>
+</div>
+
+<div id="toast"></div>
+<div id="countdown"></div>
+
+<div id="results" class="overlay hidden">
+  <div class="card pop">
+    <div class="res-title"></div>
+    <div class="res-sub"></div>
+    <div class="res-reward"></div>
+    <div class="res-btns"></div>
+  </div>
+</div>
+
+<div id="pause" class="overlay hidden">
+  <div class="card pop">
+    <div class="res-title">Paused</div>
+    <div class="res-btns col">
+      <button class="btn primary" data-act="resume">Resume</button>
+      <button class="btn" data-act="quit">Leave Minigame</button>
+      <button class="btn" data-act="mute">Sound: On</button>
+      <button class="btn danger" data-act="reset">Start Over</button>
+    </div>
+  </div>
+</div>
+
+<div id="title" class="overlay">
+  <div class="title-wrap">
+    <div class="logo">
+      <span>P</span><span>u</span><span>f</span><span>f</span><span>l</span><span>i</span><span>n</span><span>g</span>
+      <br><span class="l2">P</span><span class="l2">a</span><span class="l2">r</span><span class="l2">t</span><span class="l2">y</span>
+    </div>
+    <div class="subtitle">Sweet Isles Adventure</div>
+    <div class="menu">
+      <button class="btn primary big" id="btnStart">▶ Adventure</button>
+      <button class="btn big" disabled>🤝 Co-op <span class="soon">P2P soon</span></button>
+      <button class="btn big" disabled>⚔️ Versus <span class="soon">P2P soon</span></button>
+    </div>
+    <div class="loading" id="loading">Loading…</div>
+  </div>
+</div>
+
+<div id="wipe"></div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
