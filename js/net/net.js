@@ -57,8 +57,8 @@ export const Net = {
   _attach(c) {
     this.conn = c;
     c.on('data', d => { try { this.onmsg && this.onmsg(d); } catch (e) { console.error(e); } });
-    c.on('close', () => this._lost());
-    c.on('error', () => this._lost());
+    c.on('close', () => { if (this.conn === c) this._lost(); });   // ignore late events from an old, replaced connection
+    c.on('error', () => { if (this.conn === c) this._lost(); });
     const fire = () => this.onopen && this.onopen();
     if (c.open) fire(); else c.on('open', fire);
   },

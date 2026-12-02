@@ -1,7 +1,7 @@
 const KEY = 'puffling-party-save-v1';
 const fresh = () => ({
   stars: {}, coins: 0, coinsTaken: [], pads: null, gatesSeen: [], best: {}, introDone: false,
-  owned: ['hat:none', 'color:pink'], look: { hat: 'none', color: 'pink' }, partyBest: 0,
+  owned: ['hat:none', 'color:pink'], look: { hat: 'none', color: 'pink' }, partyBest: 0, settings: { music: 1, sfx: 1, lefty: false }, tips: {}, name: '',
 });
 
 export const Save = {

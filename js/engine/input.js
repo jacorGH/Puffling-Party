@@ -26,7 +26,7 @@ export const Input = {
       const r = zone.getBoundingClientRect();
       const x = e.clientX - r.left, y = e.clientY - r.top;
       this._origin = { x: e.clientX, y: e.clientY };
-      base.style.left = x + 'px'; base.style.top = y + 'px'; base.style.bottom = 'auto';
+      base.style.left = x + 'px'; base.style.right = 'auto'; base.style.top = y + 'px'; base.style.bottom = 'auto';
       base.classList.add('active');
       this._setKnob(0, 0);
     });
@@ -42,7 +42,7 @@ export const Input = {
       if (e.pointerId !== this._joyId) return;
       this._joyId = null; this._touch.x = 0; this._touch.y = 0;
       base.classList.remove('active');
-      base.style.left = ''; base.style.top = ''; base.style.bottom = '';
+      base.style.left = ''; base.style.right = ''; base.style.top = ''; base.style.bottom = '';
       this._setKnob(0, 0);
     };
     zone.addEventListener('pointermove', moveJoy);

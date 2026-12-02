@@ -13,6 +13,8 @@ import { SkyHop } from './games/skyHop.js';
 import { Net } from './net/net.js';
 import { Lobby } from './net/lobby.js';
 import { initIcons } from './engine/icons.js';
+import { Settings } from './engine/settings.js';
+import { initWake } from './engine/wake.js';
 
 const $ = id => document.getElementById(id);
 
@@ -67,6 +69,7 @@ class Game {
     addEventListener('resize', () => this.resize());
     this.resize();
     this.wireUI();
+    Settings.init(); initWake(); this.initA2hs();
     initIcons();
     this.checkInvite();
     this.setLoadingText();
@@ -86,6 +89,7 @@ class Game {
         this.state = 'world';
         this.free = false; this.world.enter({ x: 0, z: 9, yaw: 0 });
       }).then(() => {
+        setTimeout(() => this.tip('move', 'Drag on the left side to walk. Run and Jump are on the right!'), 7000);
         if (!Save.data.introDone) {
           Save.data.introDone = true; Save.write();
           UI.dialog({ name: 'Mayor Puffington', pages: [
@@ -97,12 +101,16 @@ class Game {
       });
     };
     $('btnParty').onclick = () => this.startParty();
+    $('btnSettings').onclick = () => { Audio.unlock(); Audio.sfx('click'); Settings.open(); };
     $('btnFree').onclick = () => { Audio.unlock(); Audio.sfx('click'); this.freePick(); };
     $('btnCoop').onclick = () => this.openLobby('coop');
     $('btnVs').onclick = () => this.openLobby('vs');
     Net.onopen = () => Net.send({ t: 'hello', look: Save.data.look, name: Save.data.name || '' });
     Net.onmsg = m => this.onNet(m);
-    Net.onclose = () => { if (this.mp || Lobby.active) { UI.toast('Your friend disconnected', 3000); this.leaveMP(); } };
+    Net.onclose = () => {
+      if (this.mp) this.connLost();
+      else if (Lobby.active) { UI.toast('Your friend disconnected', 3000); this.leaveMP(); }
+    };
     $('btnFriend').onclick = () => { if (!this.mp && !this.busy && !UI.modal) this.openLobby('coop', true); };
     $('btnPause').onclick = () => this.pause();
     $('emotes').onclick = e => { const b = e.target.closest('button'); if (b && !UI.modal) this.world.sendEmote(b.dataset.e); };
@@ -114,6 +122,7 @@ class Game {
       Audio.sfx('click');
       if (act === 'resume') this.resume();
       else if (act === 'quit') { if (this.mp) this.confirmLeave(() => this.resume()); else { this.resume(); (this.party || this.free) ? this.toTitle() : this.backToWorld(); } }
+      else if (act === 'settings') Settings.open();
       else if (act === 'mute') { const m = Audio.toggleMute(); e.target.textContent = `Sound: ${m ? 'Off' : 'On'}`; $('btnMute').textContent = m ? '🔇' : '🔊'; }
       else if (act === 'reset') {
         if (confirm('Start over? This erases your stars, coins and outfits.')) { Save.reset(); location.reload(); }
@@ -327,7 +336,7 @@ class Game {
   }
 
   beginRoam(msg, isHost) {
-    this.mp = { mode: 'coop', ids: [], round: 0, pts: 0, oppPts: 0, isHost, seed: 0, oppFinal: null, resolver: null, roam: true, adv: this.state === 'world', last: null };
+    this.mp = { mode: 'coop', ids: [], round: 0, pts: 0, oppPts: 0, isHost, seed: 0, oppFinal: null, resolver: null, code: Net.code, roam: true, adv: this.state === 'world', last: null };
     Lobby.hide(); UI.modal = false;
     this.enterRoam();
   }
@@ -341,7 +350,7 @@ class Game {
 
   async beginMP(msg, isHost) {
     this.free = false;
-    this.mp = { mode: msg.mode, ids: msg.ids, round: 0, pts: 0, oppPts: 0, isHost, seed: 0, oppFinal: null, resolver: null, roam: !!msg.roam, adv: !!(msg.adv || (this.mp && this.mp.adv)), last: null };
+    this.mp = { mode: msg.mode, ids: msg.ids, round: 0, pts: 0, oppPts: 0, isHost, seed: 0, oppFinal: null, resolver: null, code: Net.code, roam: !!msg.roam, adv: !!(msg.adv || (this.mp && this.mp.adv)), last: null };
     Lobby.hide(); this.busy = true;
     await UI.wipe(() => {
       $('title').classList.add('hidden'); UI.hideResults();
@@ -402,6 +411,7 @@ class Game {
       case 'pause': if (m && this.state === 'minigame') this.pause(true); break;
       case 'resume': if (m) this.resume(true); break;
       case 'vote': if (m && m.voteOpen) { m.oppVote = msg.v; this.renderVote(); this.maybeResolve(); } break;
+      case 'resync': if (m && m.lost) this.doResync(!!msg.roam); break;
       case 'prog': this.mergeStars(msg.stars); break;
       case 'w': case 'em': this.world.onNet(msg); break;
       case 'go': if (m) this.mpGo(msg.i, msg.seed); break;
@@ -419,6 +429,7 @@ class Game {
   mpFinish(result) {
     const m = this.mp; if (!m) return;
     if (this.mg) this.mg.paused = true;
+    if (m.lost) return;
     m.last = result;
     const vs = m.mode === 'vs';
     const pts = result.win ? 3 : (vs && result.tie ? 1 : 0);
@@ -465,7 +476,9 @@ class Game {
     const m = this.mp; if (!m) return;
     const pool = m.mode === 'coop' ? MP_COOP : MP_VS;
     m.myVote = null; m.oppVote = null; m.voteOpen = true;
+    const lastId = m.ids[m.ids.length - 1];
     m.voteOpts = [
+      ...(lastId && MINIGAMES[lastId] ? [{ id: 'again', label: `${MINIGAMES[lastId].icon} Rematch: ${MINIGAMES[lastId].title}` }] : []),
       { id: 'set', label: '🎲 Random 3-game set' },
       ...pool.map(id => ({ id, label: `${MINIGAMES[id].icon} ${MINIGAMES[id].title}` })),
       ...(m.mode === 'coop' ? [{ id: 'roam', label: '🌍 Roam the world together' }] : []),
@@ -502,6 +515,7 @@ class Game {
     const votes = [m.myVote, m.oppVote].filter(Boolean);
     const pick = votes.length ? votes[Math.floor(Math.random() * votes.length)] : 'set';
     if (pick === 'set') this.hostStart(m.mode);
+    else if (pick === 'again') this.hostStartOne(m.ids[m.ids.length - 1]);
     else if (pick === 'roam') { Net.send({ t: 'roam' }); this.enterRoam(); }
     else this.hostStartOne(pick);
   }
@@ -526,6 +540,7 @@ class Game {
     this.busy = false;
     Net.send({ t: 'prog', stars: Object.keys(Save.data.stars).filter(k => Save.data.stars[k]) });   // shared adventure: pool our stars
     UI.toast('Roaming together! Talk to a game host to play 🤝', 3500);
+    setTimeout(() => this.tip('emotes', 'Tap the little buttons at the bottom to wave at your friend!'), 4200);
   }
 
   // Co-op shares star progress: every star either player has opens the gates for both.
@@ -558,6 +573,63 @@ class Game {
     if (r && r.win && Save.giveStar(id)) { this.world.refreshGates(true); UI.toast(`⭐ ${Save.starCount()}/${TOTAL_STARS} stars!`); }
     else UI.toast(`+${coins} coins`);
     UI.setHud({ stars: Save.starCount(), coins: Save.data.coins });
+  }
+
+  // ---------------------------------------------------------------- reconnect
+  connLost() {
+    const m = this.mp; if (!m || m.lost) return;
+    m.lost = true; m.voteOpen = false;
+    if (this.paused) { this.paused = false; $('pause').classList.add('hidden'); UI.modal = false; }
+    if (this.mg) this.mg.paused = true;
+    if (m.isHost) {
+      // the host's room stays open: the friend just has to rejoin the same code
+      const prev = Net.onjoin;
+      Net.onjoin = () => { Net.onjoin = prev; setTimeout(() => { if (this.mp !== m) return; Net.send({ t: 'resync', roam: !!m.roam }); this.doResync(!!m.roam); }, 500); };
+      this.lostScreen(`Waiting for ${this.oppName || 'your friend'} to reconnect…`, false);
+    } else this.tryRejoin();
+  }
+
+  lostScreen(sub, retry) {
+    UI.results({
+      title: 'Connection lost', sub, reward: '',
+      buttons: [...(retry ? [{ label: 'Try again', primary: true, keep: true, cb: () => this.tryRejoin() }] : []), { label: 'Leave', keep: true, cb: () => this.confirmLeave() }],
+    });
+  }
+
+  async tryRejoin() {
+    const m = this.mp; if (!m || !m.lost || m.rejoining || !m.code) return;
+    m.rejoining = true;
+    for (let i = 0; i < 8 && this.mp === m && m.lost; i++) {
+      this.lostScreen(`Reconnecting… (${i + 1}/8)`, false);
+      try { await Net.join(m.code); m.rejoining = false; return; }   // the host then sends 'resync'
+      catch { await new Promise(r => setTimeout(r, 2500)); }
+    }
+    m.rejoining = false;
+    if (this.mp === m && m.lost) this.lostScreen('Could not reconnect. Check your signal.', true);
+  }
+
+  doResync(roam) {
+    const m = this.mp; if (!m) return;
+    m.lost = false; UI.hideResults(); UI.modal = false;
+    if (this.mg) { this.mg.dispose(); this.mg = null; }
+    UI.toast('Reconnected! 🎉', 2500);
+    if (roam) { m.roam = true; this.busy = false; this.enterRoam(); return; }
+    this.state = 'title'; Input.setMode('none'); this.mpVote();
+  }
+
+  // one-time hints
+  tip(key, text, ms = 4500) {
+    const t = Save.data.tips || (Save.data.tips = {});
+    if (t[key]) return;
+    t[key] = true; Save.write(); UI.toast(text, ms);
+  }
+
+  initA2hs() {
+    const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const standalone = navigator.standalone || (matchMedia && matchMedia('(display-mode: standalone)').matches);
+    let seen = false; try { seen = localStorage.getItem('pp-a2hs') === '1'; } catch {}
+    if (ios && !standalone && !seen) $('a2hs').classList.remove('hidden');
+    $('a2hsOk').onclick = () => { $('a2hs').classList.add('hidden'); try { localStorage.setItem('pp-a2hs', '1'); } catch {} };
   }
 
   confirmLeave(after) {

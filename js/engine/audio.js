@@ -19,7 +19,7 @@ function chordTones(root, q) {
 export const Audio = {
   ctx: null, master: null, sfxGain: null, musicGain: null,
   muted: localStorage.getItem('pp-muted') === '1',
-  _timer: null, _track: null,
+  _timer: null, _track: null, vm: 1, vs: 1,
 
   unlock() {
     if (!this.ctx) {
@@ -29,8 +29,8 @@ export const Audio = {
       this.master = this.ctx.createGain();
       this.master.gain.value = this.muted ? 0 : 1;
       this.master.connect(this.ctx.destination);
-      this.sfxGain = this.ctx.createGain(); this.sfxGain.gain.value = 0.5; this.sfxGain.connect(this.master);
-      this.musicGain = this.ctx.createGain(); this.musicGain.gain.value = 0.22; this.musicGain.connect(this.master);
+      this.sfxGain = this.ctx.createGain(); this.sfxGain.gain.value = 0.5 * this.vs; this.sfxGain.connect(this.master);
+      this.musicGain = this.ctx.createGain(); this.musicGain.gain.value = 0.22 * this.vm; this.musicGain.connect(this.master);
       // iOS: play a silent buffer to fully unlock
       const b = this.ctx.createBuffer(1, 1, 22050), s = this.ctx.createBufferSource();
       s.buffer = b; s.connect(this.ctx.destination); s.start(0);
@@ -41,6 +41,11 @@ export const Audio = {
   setMuted(m) {
     this.muted = m; localStorage.setItem('pp-muted', m ? '1' : '0');
     if (this.master) this.master.gain.value = m ? 0 : 1;
+  },
+  setVolumes(music, sfx) {
+    this.vm = music; this.vs = sfx;
+    if (this.musicGain) this.musicGain.gain.value = 0.22 * music;
+    if (this.sfxGain) this.sfxGain.gain.value = 0.5 * sfx;
   },
   toggleMute() { this.setMuted(!this.muted); return this.muted; },
 

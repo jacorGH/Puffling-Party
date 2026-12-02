@@ -93,3 +93,6 @@ Code map: `js/net/net.js` (PeerJS wrapper), `js/net/lobby.js` (lobby UI), `main.
 
 ## Names
 In a room (or the invite screen) tap **Name** to type the name your friend sees. It is saved on your device and shown on their screen: the tag over your Puffling, scoreboards, vote and pause screens.
+
+## Quality of life
+Screen stays awake while playing (`js/engine/wake.js`). Settings (title screen or pause menu): music and sound volume, left-handed layout. First-time tips appear once. On iPhone Safari a one-time hint suggests Add to Home Screen. If an online connection drops, both players see a Reconnect screen and the session resumes at the vote (or back in the shared world). After any online game the vote screen offers a one-tap Rematch.
