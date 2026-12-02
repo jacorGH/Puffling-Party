@@ -8,8 +8,8 @@ const MODE_LABEL = { vs: '⚔️ Versus', coop: '🤝 Co-op' };
 export const Lobby = {
   active: false, mode: 'vs', onStart: null, onExit: null,
 
-  open({ mode, onStart, onExit }) {
-    this.mode = mode; this.onStart = onStart; this.onExit = onExit; this.active = true;
+  open({ mode, onStart, onExit, games = null, onPick = null }) {
+    this.mode = mode; this.onStart = onStart; this.onExit = onExit; this.games = games; this.onPick = onPick; this.active = true;
     $('lobby').classList.remove('hidden');
     this.menu();
   },
@@ -54,6 +54,7 @@ export const Lobby = {
         code,
         buttons: [
           ...(connected ? [{ label: `Start ${MODE_LABEL[this.mode]} match`, primary: true, cb: () => this.onStart && this.onStart(this.mode) }] : []),
+          ...(connected && this.games ? [{ label: '🎮 Pick a game', cb: () => this.pickGame(code) }] : []),
           ...(!connected ? [{ label: '💬 Text invite', primary: true, cb: () => this.invite(code) }] : []),
           { label: 'Cancel', cb: () => this.exit() },
         ],
@@ -61,6 +62,20 @@ export const Lobby = {
       show(false);
       Net.onjoin = () => { Audio.sfx('unlock'); show(true); };
     } catch (e) { this.error(e); }
+  },
+
+  // host chooses one specific game instead of the random 3-game set
+  pickGame(code) {
+    this._ui({
+      title: 'Pick a game', sub: 'Your friend is connected.', code,
+      buttons: [
+        ...this.games.map(g => ({ label: g.label, cb: () => this.onPick && this.onPick(g.id) })),
+        { label: 'Back', cb: () => this._ui({ title: 'Friend connected! 🎉', sub: 'Ready when you are.', code, buttons: [
+          { label: `Start ${MODE_LABEL[this.mode]} match`, primary: true, cb: () => this.onStart && this.onStart(this.mode) },
+          { label: '🎮 Pick a game', cb: () => this.pickGame(code) },
+          { label: 'Cancel', cb: () => this.exit() }] }) },
+      ],
+    });
   },
 
   inviteLink(code) {

@@ -67,6 +67,8 @@ Rules per game:
 - **Speedway:** your friend's kart replaces Taffy. VS: best time wins. Co-op: your two places must sum to 4 or less.
 - **Bumper Bowl:** host simulates, guest sends input. VS: last human standing. Co-op: knock out all the CPUs.
 
+**Play a Game** on the title screen lets you jump straight into any single minigame (vs the CPUs). In a Versus room the host can **Pick a game** instead of the random set.
+
 The session keeps going on its own. After each set both players **vote** for what's next (random set, any single game, or Co-op: roam the world); ties pick randomly and it auto-picks after 15 seconds. Pausing in an online game freezes it for both players and either can resume.
 
 Co-op (from the title or the world HUD) drops you straight into a shared adventure: your stars are pooled, so a star either of you has opens the gates for both, and co-op wins give ⭐ to both of you.

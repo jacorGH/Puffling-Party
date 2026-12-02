@@ -84,7 +84,7 @@ class Game {
       UI.wipe(() => {
         $('title').classList.add('hidden');
         this.state = 'world';
-        this.world.enter({ x: 0, z: 9, yaw: 0 });
+        this.free = false; this.world.enter({ x: 0, z: 9, yaw: 0 });
       }).then(() => {
         if (!Save.data.introDone) {
           Save.data.introDone = true; Save.write();
@@ -97,6 +97,7 @@ class Game {
       });
     };
     $('btnParty').onclick = () => this.startParty();
+    $('btnFree').onclick = () => { Audio.unlock(); Audio.sfx('click'); this.freePick(); };
     $('btnCoop').onclick = () => this.openLobby('coop');
     $('btnVs').onclick = () => this.openLobby('vs');
     Net.onopen = () => Net.send({ t: 'hello', look: Save.data.look });
@@ -112,7 +113,7 @@ class Game {
       if (!act) return;
       Audio.sfx('click');
       if (act === 'resume') this.resume();
-      else if (act === 'quit') { if (this.mp) this.confirmLeave(() => this.resume()); else { this.resume(); this.party ? this.toTitle() : this.backToWorld(); } }
+      else if (act === 'quit') { if (this.mp) this.confirmLeave(() => this.resume()); else { this.resume(); (this.party || this.free) ? this.toTitle() : this.backToWorld(); } }
       else if (act === 'mute') { const m = Audio.toggleMute(); e.target.textContent = `Sound: ${m ? 'Off' : 'On'}`; $('btnMute').textContent = m ? '🔇' : '🔊'; }
       else if (act === 'reset') {
         if (confirm('Start over? This erases your stars, coins and outfits.')) { Save.reset(); location.reload(); }
@@ -133,7 +134,7 @@ class Game {
     const p = $('pause');
     p.querySelector('.res-title').textContent = remote ? 'Friend paused' : 'Paused';
     p.querySelector('[data-act=quit]').classList.toggle('hidden', this.state !== 'minigame' && !this.mp);
-    p.querySelector('[data-act=quit]').textContent = this.mp ? (this.state === 'world' ? 'Leave Session' : 'Leave Match') : this.party ? 'Quit Party' : 'Leave Minigame';
+    p.querySelector('[data-act=quit]').textContent = this.mp ? (this.state === 'world' ? 'Leave Session' : 'Leave Match') : this.party ? 'Quit Party' : this.free ? 'Back to Title' : 'Leave Minigame';
     p.querySelector('[data-act=reset]').classList.toggle('hidden', !!this.mp);
     p.querySelector('[data-act=mute]').textContent = `Sound: ${Audio.muted ? 'Off' : 'On'}`;
     p.classList.remove('hidden');
@@ -195,7 +196,11 @@ class Game {
     if (result.win) setTimeout(() => Audio.sfx('star'), 300);
     UI.results({
       title: result.title, sub: result.sub, reward: reward + bestNote,
-      buttons: [
+      buttons: this.free ? [
+        { label: 'Play again', primary: true, cb: () => this.startMinigame(id) },
+        { label: 'More games', cb: () => this.toTitle().then(() => this.freePick()) },
+        { label: 'Title', cb: () => { this.free = false; this.toTitle(); } },
+      ] : [
         { label: 'Play again', cb: () => this.startMinigame(id) },
         { label: 'Back to world', primary: true, cb: () => this.backToWorld() },
       ],
@@ -216,6 +221,19 @@ class Game {
     if (this.lastNewStar) { this.lastNewStar = false; UI.toast(`⭐ ${Save.starCount()}/${TOTAL_STARS} stars!`); }
   }
 
+  // ---------------------------------------------------------------- free play (pick any game from the title)
+  freePick() {
+    if (this.busy) return;
+    this.free = true;
+    UI.results({
+      title: 'Play a game', sub: 'Pick any minigame', reward: '',
+      buttons: [
+        ...Object.keys(MINIGAMES).map(id => ({ label: `${MINIGAMES[id].icon} ${MINIGAMES[id].title}`, cb: () => this.startMinigame(id) })),
+        { label: 'Back', cb: () => { this.free = false; } },
+      ],
+    });
+  }
+
   // ---------------------------------------------------------------- party mode
   partyPoints(r) {
     if (r.win) return 3;
@@ -226,6 +244,7 @@ class Game {
 
   startParty() {
     if (this.busy) return;
+    this.free = false;
     Audio.unlock(); Audio.sfx('click');
     const ids = Object.keys(MINIGAMES).sort(() => Math.random() - 0.5).slice(0, PARTY_ROUNDS);
     this.party = { ids, round: 0, pts: 0 };
@@ -294,7 +313,11 @@ class Game {
     if (this.busy) return;
     Audio.unlock(); Audio.sfx('click');
     if (adv) UI.modal = true;
-    Lobby.open({ mode, onStart: m => (adv || m === 'coop') ? this.hostRoam() : this.hostStart(m), onExit: () => { if (adv) UI.modal = false; } });
+    const games = (adv || mode === 'coop') ? null : MP_VS.map(id => ({ id, label: `${MINIGAMES[id].icon} ${MINIGAMES[id].title}` }));
+    Lobby.open({
+      mode, games, onStart: m => (adv || m === 'coop') ? this.hostRoam() : this.hostStart(m), onExit: () => { if (adv) UI.modal = false; },
+      onPick: id => { if (!Net.connected) return; const msg = { t: 'start', mode, ids: [id], roam: false }; Net.send(msg); this.beginMP(msg, true); },
+    });
   }
 
   hostRoam() {
@@ -317,6 +340,7 @@ class Game {
   }
 
   async beginMP(msg, isHost) {
+    this.free = false;
     this.mp = { mode: msg.mode, ids: msg.ids, round: 0, pts: 0, oppPts: 0, isHost, seed: 0, oppFinal: null, resolver: null, roam: !!msg.roam, adv: !!(msg.adv || (this.mp && this.mp.adv)), last: null };
     Lobby.hide(); this.busy = true;
     await UI.wipe(() => {
