@@ -348,7 +348,7 @@ export class BlockBattle {
     // rival label
     const C = this.L.cpu;
     g.fillStyle = '#7a52c9'; g.font = `700 ${Math.max(12, this.cell * 0.5)}px Fredoka, ui-rounded, sans-serif`;
-    g.fillText(this.mp ? '🧑 Friend' : '🐰 Blockbun', C.x + W * C.c / 2, C.y - 12);
+    g.fillText(this.mp ? '🧑 ' + (this.game.oppName || 'Friend') : '🐰 Blockbun', C.x + W * C.c / 2, C.y - 12);
 
     // attack shots
     for (const s of this.shots) {

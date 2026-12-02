@@ -103,8 +103,8 @@ export class CupcakeCatch {
         sub = win ? `Together you baked ${total} points (goal ${this.goal})!` : `Team total ${total} of ${this.goal}. Dodge 🥦 and 🍋 and chain catches!`;
       } else {
         win = !opp || this.score > os; tie = !!opp && this.score === os;
-        title = tie ? 'A tie!' : win ? 'Sweet Win!' : 'Friend wins!';
-        sub = `You ${this.score} · Friend ${os}`;
+        title = tie ? 'A tie!' : win ? 'Sweet Win!' : (this.game.oppName || 'Friend') + ' wins!';
+        sub = `You ${this.score} · ${this.game.oppName || 'Friend'} ${os}`;
       }
       Audio.sfx(win || tie ? 'win' : 'lose');
       setTimeout(() => this.game.finish({ win: win && !tie, tie, title, sub, stat }), 700);
@@ -176,7 +176,7 @@ export class CupcakeCatch {
     let label, theirs, scale;
     if (!this.mp) { theirs = this.rivalScore(); label = `🧑‍🍳 Sprinkles ${theirs}`; scale = Math.max(1, this.rivalFinal); }
     else if (this.mp.mode === 'coop') { theirs = this.score + this.oppScore; label = `🤝 Team ${theirs} / ${this.goal}`; scale = this.goal; }
-    else { theirs = this.oppScore; label = `🧑 Friend ${theirs}`; scale = Math.max(30, theirs, this.score); }
+    else { theirs = this.oppScore; label = `🧑 ${this.game.oppName || 'Friend'} ${theirs}`; scale = Math.max(30, theirs, this.score); }
     g.fillStyle = '#7a52c9'; g.font = '600 13px Fredoka, sans-serif';
     g.fillText(label, bx0, T + 44);
     g.fillStyle = 'rgba(255,255,255,.8)'; roundRect(g, bx0, T + 50, bwid, 8, 4); g.fill();

@@ -235,9 +235,9 @@ export class SkyHop {
       title = w ? 'Team Hop!' : 'Oh no!';
       sub = w ? `You both made it with ${this.hearts} shared heart${this.hearts === 1 ? '' : 's'} left!` : 'The team ran out of hearts, or someone fell short. Share the hearts wisely!';
     } else if (!opp) { w = true; title = 'You win!'; sub = 'Your friend disconnected.'; }
-    else if (mine.fin !== opp.fin) { w = mine.fin; title = w ? 'You made it first!' : 'Friend wins!'; sub = w ? `You reached the finish in ${mine.time}s!` : 'Your friend reached the finish first.'; }
-    else if (mine.fin) { w = mine.time < opp.time; tie = mine.time === opp.time; title = tie ? 'Photo finish!' : w ? 'You win!' : 'Friend wins!'; sub = `You ${mine.time}s · Friend ${opp.time}s`; }
-    else { w = mine.dist > opp.dist; tie = mine.dist === opp.dist; title = tie ? 'A draw!' : w ? 'You went farther!' : 'Friend went farther!'; sub = `You ${mine.dist}m · Friend ${opp.dist}m`; }
+    else if (mine.fin !== opp.fin) { w = mine.fin; title = w ? 'You made it first!' : (this.game.oppName || 'Friend') + ' wins!'; sub = w ? `You reached the finish in ${mine.time}s!` : 'Your friend reached the finish first.'; }
+    else if (mine.fin) { w = mine.time < opp.time; tie = mine.time === opp.time; title = tie ? 'Photo finish!' : w ? 'You win!' : (this.game.oppName || 'Friend') + ' wins!'; sub = `You ${mine.time}s · Friend ${opp.time}s`; }
+    else { w = mine.dist > opp.dist; tie = mine.dist === opp.dist; title = tie ? 'A draw!' : w ? 'You went farther!' : (this.game.oppName || 'Friend') + ' went farther!'; sub = `You ${mine.dist}m · Friend ${opp.dist}m`; }
     Audio.sfx(w || tie ? 'win' : 'lose');
     this.game.finish({ win: w && !tie, tie, title, sub, bonusCoins: Math.floor(this.coins / 3), stat: { key: 'hop', value: dist, label: 'distance', text: `${dist}m` } });
   }

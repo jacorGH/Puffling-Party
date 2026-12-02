@@ -65,7 +65,7 @@ export class BumperBowl {
     const defs = FIGHTERS.map(d => ({ ...d }));
     if (this.mp) {   // online: you and your friend are fighters 0/1 (host = 0), Bumbo steps aside
       const me = this.mp.isHost ? 0 : 1, other = 1 - me;
-      defs[me] = { name: 'You', human: true }; defs[other] = { name: 'Friend', remote: true, look: this.game.oppLook || { hat: 'none', color: 'sky' } };
+      defs[me] = { name: 'You', human: true }; defs[other] = { name: this.game.oppName || 'Friend', remote: true, look: this.game.oppLook || { hat: 'none', color: 'sky' } };
     }
     this.fighters = defs.map((def, i) => {
       const m = makePuffling(def.look ? lookOpts(def.look) : def.human ? lookOpts(Save.data.look) : { color: def.head, accent: def.body, hat: def.hat || null, hatColor: def.hatColor || PAL.hot, ears: def.ears || 'round' });
@@ -313,7 +313,7 @@ export class BumperBowl {
   // ---------------------------------------------------------------- online (host runs the sim, guest mirrors it)
   nameFor(f, forGuest) {
     const i = this.fighters.indexOf(f);
-    if (i < 2) return i === (forGuest ? 1 : 0) ? 'You' : 'Friend';
+    if (i < 2) return i === (forGuest ? 1 : 0) ? 'You' : (this.game.oppName || 'Friend');
     return f.def.name;
   }
 

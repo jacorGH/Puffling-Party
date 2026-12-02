@@ -1,6 +1,7 @@
 // Lobby overlay: create a room (shows a code) or join one by typing the code.
 import { Net } from './net.js';
 import { Audio } from '../engine/audio.js';
+import { Save } from '../engine/save.js';
 
 const $ = id => document.getElementById(id);
 const MODE_LABEL = { vs: '⚔️ Versus', coop: '🤝 Co-op' };
@@ -32,6 +33,35 @@ export const Lobby = {
 
   exit() { Net.onjoin = null; Net.close(); this.hide(); this.onExit && this.onExit(); },
 
+  nameLabel() { return `Name: ${Save.data.name || 'tap to set'}`; },
+
+  _resetInput() {
+    const inp = $('lobbyInput'); inp.maxLength = 4; inp.placeholder = 'ABCD'; inp.value = '';
+    inp.setAttribute('autocapitalize', 'characters'); inp.style.textTransform = ''; inp.style.letterSpacing = ''; inp.style.fontSize = '';
+  },
+
+  // Let the player type the name their friend will see.
+  nameEdit(back) {
+    this._ui({
+      title: 'Your name', sub: 'Your friend will see this in the game.', input: true,
+      buttons: [
+        { label: 'Save', primary: true, cb: () => this.saveName(back) },
+        { label: 'Back', cb: () => { this._resetInput(); back(); } },
+      ],
+    });
+    const inp = $('lobbyInput');
+    inp.maxLength = 12; inp.placeholder = 'Puffling'; inp.value = Save.data.name || '';
+    inp.setAttribute('autocapitalize', 'words'); inp.style.textTransform = 'none'; inp.style.letterSpacing = '1px'; inp.style.fontSize = '30px';
+    inp.oninput = null; inp.onkeydown = e => { if (e.key === 'Enter') this.saveName(back); };
+    setTimeout(() => inp.focus(), 50);
+  },
+  saveName(back) {
+    const n = $('lobbyInput').value.replace(/[<>&"]/g, '').trim().slice(0, 12);
+    Save.data.name = n; Save.write();
+    if (Net.connected) Net.send({ t: 'hello', look: Save.data.look, name: n });
+    this._resetInput(); back();
+  },
+
   menu() {
     Net.onjoin = null;
     this._ui({
@@ -39,6 +69,7 @@ export const Lobby = {
       buttons: [
         { label: '🏠 Create room', primary: true, cb: () => this.hostRoom() },
         { label: '🔑 Join room', cb: () => this.joinRoom() },
+        { label: this.nameLabel(), cb: () => this.nameEdit(() => this.menu()) },
         { label: 'Back', cb: () => this.exit() },
       ],
     });
@@ -56,6 +87,7 @@ export const Lobby = {
           ...(connected ? [{ label: `Start ${MODE_LABEL[this.mode]} match`, primary: true, cb: () => this.onStart && this.onStart(this.mode) }] : []),
           ...(connected && this.games ? [{ label: '🎮 Pick a game', cb: () => this.pickGame(code) }] : []),
           ...(!connected ? [{ label: '💬 Text invite', primary: true, cb: () => this.invite(code) }] : []),
+          { label: this.nameLabel(), cb: () => this.nameEdit(() => show(connected)) },
           { label: 'Cancel', cb: () => this.exit() },
         ],
       });
@@ -97,6 +129,7 @@ export const Lobby = {
   },
 
   joinRoom() {
+    this._resetInput();
     this._ui({
       title: 'Enter room code', sub: 'Ask your friend for the 4 letter code.', input: true,
       buttons: [{ label: 'Connect', primary: true, cb: () => this.doJoin() }, { label: 'Back', cb: () => this.menu() }],
@@ -114,7 +147,8 @@ export const Lobby = {
     this._ui({ title: 'Connecting…', sub: `Room ${code}`, buttons: [{ label: 'Cancel', cb: () => this.exit() }] });
     try {
       await Net.join(code);
-      this._ui({ title: 'Connected! 🎉', sub: 'Waiting for the host to start the match…', code, buttons: [{ label: 'Leave', cb: () => this.exit() }] });
+      const joined = () => this._ui({ title: 'Connected! 🎉', sub: 'Waiting for the host to start the match…', code, buttons: [{ label: this.nameLabel(), cb: () => this.nameEdit(joined) }, { label: 'Leave', cb: () => this.exit() }] });
+      joined();
     } catch (e) { this.error(e); }
   },
 

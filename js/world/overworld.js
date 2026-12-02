@@ -424,14 +424,14 @@ export class Overworld {
   }
 
   // ---------------------------------------------------------------- online buddy (co-op roam)
-  buddyOn(look) {
+  buddyOn(look, name = '') {
     if (this.buddy) { this.scene.remove(this.buddy); this.buddy = null; }
     for (const E of this.emotes) E.sp.material.dispose();
     this.emotes = [];
     if (!look) { document.getElementById('emotes').classList.add('hidden'); return; }
     this.buddy = makePuffling(lookOpts(look));
     this.buddy.position.set(0, 0, 10); this.bt = { x: 0, z: 10, r: 0, a: 0, m: 0 };
-    const tag = makeLabel('Friend', { scale: 0.7, bg: '#d9f1ff', border: '#7cc8ff', fg: '#2a5a8a' }); tag.position.y = 2.5; this.buddy.add(tag);
+    const tag = makeLabel(name || 'Friend', { scale: 0.7, bg: '#d9f1ff', border: '#7cc8ff', fg: '#2a5a8a' }); tag.position.y = 2.5; this.buddy.add(tag);
     this.scene.add(this.buddy);
     document.getElementById('emotes').classList.remove('hidden');
   }

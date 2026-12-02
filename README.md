@@ -90,3 +90,6 @@ Code map: `js/net/net.js` (PeerJS wrapper), `js/net/lobby.js` (lobby UI), `main.
 
 ## Icons
 `js/engine/icons.js` holds a small set of hand-drawn SVG icons. A MutationObserver swaps the matching emoji in any DOM text (HUD, menus, results, shop) for them. Emoji drawn inside minigame canvases and some in-world labels are still system emoji.
+
+## Names
+In a room (or the invite screen) tap **Name** to type the name your friend sees. It is saved on your device and shown on their screen: the tag over your Puffling, scoreboards, vote and pause screens.

@@ -396,7 +396,7 @@ export class Speedway {
       title = win ? 'Team Victory!' : 'Not quite!';
       sub = opp ? `You placed ${UI.ordinal(place)}, your friend ${UI.ordinal(opp.place)}. Together you need 4 or less.` : 'Your friend disconnected.';
     } else if (!opp) { win = true; title = 'You win!'; sub = 'Your friend disconnected.'; }
-    else { win = time < opp.time; tie = time === opp.time; title = tie ? 'Photo finish!' : win ? 'You win the race!' : 'Friend wins!'; sub = `You ${time}s · Friend ${opp.time}s`; }
+    else { win = time < opp.time; tie = time === opp.time; title = tie ? 'Photo finish!' : win ? 'You win the race!' : (this.game.oppName || 'Friend') + ' wins!'; sub = `You ${time}s · Friend ${opp.time}s`; }
     Audio.sfx(win || tie ? 'win' : 'lose');
     this.game.finish({ win: win && !tie, tie, title, sub, stat: { key: 'racer', value: time, lower: true, label: 'time', text: `${time}s` } });
   }

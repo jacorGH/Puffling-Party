@@ -55,7 +55,7 @@ class Game {
     this.layer = $('mgLayer');
     this.minigames = MINIGAMES;
     this.state = 'title'; this.mg = null; this.mgId = null; this.busy = false; this.paused = false; this.party = null;
-    this.mp = null; this.oppLook = null; this.net = Net;
+    this.mp = null; this.oppLook = null; this.oppName = ''; this.net = Net;
     this.last = performance.now();
   }
 
@@ -100,7 +100,7 @@ class Game {
     $('btnFree').onclick = () => { Audio.unlock(); Audio.sfx('click'); this.freePick(); };
     $('btnCoop').onclick = () => this.openLobby('coop');
     $('btnVs').onclick = () => this.openLobby('vs');
-    Net.onopen = () => Net.send({ t: 'hello', look: Save.data.look });
+    Net.onopen = () => Net.send({ t: 'hello', look: Save.data.look, name: Save.data.name || '' });
     Net.onmsg = m => this.onNet(m);
     Net.onclose = () => { if (this.mp || Lobby.active) { UI.toast('Your friend disconnected', 3000); this.leaveMP(); } };
     $('btnFriend').onclick = () => { if (!this.mp && !this.busy && !UI.modal) this.openLobby('coop', true); };
@@ -132,7 +132,7 @@ class Game {
     if (this.mg && (!this.mp || sync)) this.mg.paused = true;
     if (sync && !remote) Net.send({ t: 'pause' });
     const p = $('pause');
-    p.querySelector('.res-title').textContent = remote ? 'Friend paused' : 'Paused';
+    p.querySelector('.res-title').textContent = remote ? `${this.oppName || 'Friend'} paused` : 'Paused';
     p.querySelector('[data-act=quit]').classList.toggle('hidden', this.state !== 'minigame' && !this.mp);
     p.querySelector('[data-act=quit]').textContent = this.mp ? (this.state === 'world' ? 'Leave Session' : 'Leave Match') : this.party ? 'Quit Party' : this.free ? 'Back to Title' : 'Leave Minigame';
     p.querySelector('[data-act=reset]').classList.toggle('hidden', !!this.mp);
@@ -392,7 +392,7 @@ class Game {
   onNet(msg) {
     const m = this.mp;
     switch (msg && msg.t) {
-      case 'hello': this.oppLook = msg.look; break;
+      case 'hello': this.oppLook = msg.look; this.oppName = String(msg.name || '').replace(/[<>&"]/g, '').slice(0, 12); break;
       case 'start':
         if (msg.adv) { if (Lobby.active) this.beginRoam(msg, false); }
         else if (Lobby.active || this.mp) this.beginMP(msg, this.mp ? this.mp.isHost : false);
@@ -427,7 +427,7 @@ class Game {
     if (result.win) setTimeout(() => Audio.sfx('star'), 300);
     UI.results({
       title: result.title, sub: result.sub,
-      reward: `${pts ? '⭐'.repeat(pts) : '—'}<br>${vs ? `You ${m.pts} · Friend ${m.oppPts}` : `Team points: ${m.pts}`}<div style="font-size:14px;margin-top:6px;opacity:.7">${m.roam ? 'Heading back to the world…' : m.round >= m.ids.length ? 'Wrapping up…' : 'Next round starting…'}</div>`,
+      reward: `${pts ? '⭐'.repeat(pts) : '—'}<br>${vs ? `You ${m.pts} · ${this.oppName || 'Friend'} ${m.oppPts}` : `Team points: ${m.pts}`}<div style="font-size:14px;margin-top:6px;opacity:.7">${m.roam ? 'Heading back to the world…' : m.round >= m.ids.length ? 'Wrapping up…' : 'Next round starting…'}</div>`,
       buttons: [],
     });
     if (m.isHost) setTimeout(() => {
@@ -479,7 +479,7 @@ class Game {
     const name = id => (m.voteOpts.find(o => o.id === id) || {}).label || '';
     UI.results({
       title: 'What should we play?',
-      sub: m.myVote ? `You: ${name(m.myVote).replace(/^\S+\s/, '')} · Friend: ${m.oppVote ? 'voted ✔' : 'thinking…'}` : 'Tap to vote. Ties pick randomly, and it auto-picks in 15 seconds.',
+      sub: m.myVote ? `You: ${name(m.myVote).replace(/^\S+\s/, '')} · ${this.oppName || 'Friend'}: ${m.oppVote ? 'voted ✔' : 'thinking…'}` : 'Tap to vote. Ties pick randomly, and it auto-picks in 15 seconds.',
       reward: '',
       buttons: [
         ...m.voteOpts.map(o => ({ label: (m.myVote === o.id ? '✔ ' : '') + o.label, primary: m.myVote === o.id, keep: true, cb: () => this.castVote(o.id) })),
@@ -520,7 +520,7 @@ class Game {
       UI.hideResults(); UI.closeDialog();
       if (this.mg) { this.mg.dispose(); this.mg = null; }
       $('title').classList.add('hidden');
-      this.state = 'world'; this.world.enter({ x: m.isHost ? -1.5 : 1.5, z: 9, yaw: 0 }); this.world.buddyOn(this.oppLook || Save.data.look);
+      this.state = 'world'; this.world.enter({ x: m.isHost ? -1.5 : 1.5, z: 9, yaw: 0 }); this.world.buddyOn(this.oppLook || Save.data.look, this.oppName);
       this.resize();
     });
     this.busy = false;
@@ -534,7 +534,7 @@ class Game {
     for (const id of ids || []) if (id in MINIGAMES && Save.giveStar(id)) got++;
     if (!got) return;
     this.world.refreshGates(true); UI.setHud({ stars: Save.starCount() });
-    UI.toast(`Your friend shared ${got} ⭐ with you!`, 3000);
+    UI.toast(`${this.oppName || 'Your friend'} shared ${got} ⭐ with you!`, 3000);
   }
 
   roamPlay(id) {
@@ -550,7 +550,7 @@ class Game {
     await UI.wipe(() => {
       UI.hideResults(); UI.closeDialog();
       if (this.mg) { this.mg.dispose(); this.mg = null; }
-      this.state = 'world'; this.world.enter(this.world.spawnFor(id)); this.world.buddyOn(this.oppLook || Save.data.look);
+      this.state = 'world'; this.world.enter(this.world.spawnFor(id)); this.world.buddyOn(this.oppLook || Save.data.look, this.oppName);
       this.resize();
     });
     this.busy = false;
@@ -570,7 +570,7 @@ class Game {
   leaveMP(notify) {
     if (notify && Net.connected) Net.send({ t: 'bye' });
     const adv = !!(this.mp && this.mp.adv);
-    Net.close(); Lobby.hide(); this.mp = null; this.oppLook = null; this.world.buddyOn(null); UI.closeDialog();
+    Net.close(); Lobby.hide(); this.mp = null; this.oppLook = null; this.oppName = ''; this.world.buddyOn(null); UI.closeDialog();
     UI.hideResults(); $('pause').classList.add('hidden'); this.paused = false;
     const go = async () => {
       if (this.busy) return setTimeout(go, 200);
