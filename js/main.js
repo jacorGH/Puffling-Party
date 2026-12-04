@@ -4,7 +4,7 @@ import { Input } from './engine/input.js';
 import { Audio } from './engine/audio.js';
 import { Save } from './engine/save.js';
 import { UI } from './engine/ui.js';
-import { Overworld, TOTAL_STARS } from './world/overworld.js';
+import { Overworld, TOTAL_STARS, ALL_STARS } from './world/overworld.js';
 import { BlockBattle } from './games/blockBattle.js';
 import { Speedway } from './games/speedway.js';
 import { BumperBowl } from './games/bumperBowl.js';
@@ -45,6 +45,21 @@ const MINIGAMES = {
     rematch: 'Race down the sky road again? Hop to it!',
   },
 };
+// World 2: the same five games with frostier rules (see each game's `game.frost` checks)
+const FROST = {
+  racer2:  { base: 'racer',  cls: Speedway,     host: 'Skater Skye', title: 'Frosty Speedway', icon: '🏎️', tip: 'Ice makes steering slidey. Steer early!',
+    intro: ["Brrr-vroom! I'm Skater Skye!", 'This is Sprinkle Speedway on ice: your steering slides, and my friends drive faster than Zoomi. Item boxes still work.', 'Finish 1st to win a star!'], rematch: 'Another lap on the ice? Let it slide!' },
+  arena2:  { base: 'arena',  cls: BumperBowl,    host: 'Flurry', title: 'Snowball Smash', icon: '💥', tip: 'The floor is ice: you slide, and tiles fall faster!',
+    intro: ['Flurry here! Welcome to Snowball Smash!', 'The whole bowl is slippery ice. You glide further, and the floor crumbles faster than at Bumper Bowl!', 'Last puff standing wins a star!'], rematch: 'Ready for another slide-and-bump?' },
+  catch2:  { base: 'catch',  cls: CupcakeCatch,  host: 'Cocoa', title: 'Cocoa Catch', icon: '🧁', tip: 'Faster treats and more yucky ones. Chain combos!',
+    intro: ["Warm greetings! I'm Cocoa!", 'Same catching rules, but treats fall faster and more of them are yucky. I bake a LOT more points than Sprinkles!', 'Beat my score to win a star!'], rematch: 'More cocoa? Always!' },
+  hop2:    { base: 'hop',    cls: SkyHop,        host: 'Icicle Ike', title: 'Icicle Hop', icon: '🐰', tip: 'Faster road and only 2 hearts!',
+    intro: ["Hop-hop-hooray, I'm Icicle Ike!", 'The sky road is icy and fast, and you only get 2 hearts. Same swipes: left, right and up.', 'Reach the finish line to win a star!'], rematch: 'Race the icy road again?' },
+  puzzle2: { base: 'puzzle', cls: BlockBattle,   host: 'Crystal Kit', title: 'Crystal Blocks', icon: '🧱', tip: 'A sharper rival and faster blocks!',
+    intro: ["Crystal Kit at your service!", 'This is Block Battle against a very sharp opponent, and the pieces drop faster as the game goes on.', 'Outlast me to win the last star!'], rematch: 'Another crystal clash?' },
+};
+for (const id in FROST) MINIGAMES[id] = { ...FROST[id], frost: true };
+const BASE_IDS = ['puzzle', 'racer', 'arena', 'catch', 'hop'];
 const PARTY_ROUNDS = 3;
 const MP_VS = ['puzzle', 'catch', 'hop', 'arena', 'racer'], MP_COOP = ['catch', 'hop', 'arena', 'racer'];
 const shuffle = a => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
@@ -78,7 +93,7 @@ class Game {
   }
 
   setLoadingText() {
-    $('loading').textContent = Save.starCount() ? `⭐ ${Save.starCount()}/${TOTAL_STARS} · 🪙 ${Save.data.coins}` : 'Tap Adventure to begin!';
+    $('loading').textContent = Save.starCount() ? `⭐ ${Save.starCount()}/${ALL_STARS} · 🪙 ${Save.data.coins}` : 'Tap Adventure to begin!';
   }
 
   wireUI() {
@@ -166,6 +181,7 @@ class Game {
       if (this.mg) { this.mg.dispose(); this.mg = null; }
       this.world.exit();
       this.mgId = id;
+      this.frost = !!MINIGAMES[id].frost;
       this.mg = new MINIGAMES[id].cls(this);
       this.state = 'minigame';
       Input.setMode('none');
@@ -199,7 +215,7 @@ class Game {
     if (result.win) {
       newStar = Save.giveStar(id);
       Save.addCoins(10 + bonus);
-      reward = newStar ? `<span class="bigstar">⭐</span>Star get! (${Save.starCount()}/${TOTAL_STARS}) · +${10 + bonus} coins` : `+${10 + bonus} coins`;
+      reward = newStar ? `<span class="bigstar">⭐</span>Star get! (${Save.starCount()}/${ALL_STARS}) · +${10 + bonus} coins` : `+${10 + bonus} coins`;
     } else { Save.addCoins(2 + bonus); reward = `+${2 + bonus} coins${bonus ? '' : ' for trying!'}`; }
     this.lastNewStar = newStar;
     if (result.win) setTimeout(() => Audio.sfx('star'), 300);
@@ -227,7 +243,7 @@ class Game {
       this.resize();
     });
     this.busy = false;
-    if (this.lastNewStar) { this.lastNewStar = false; UI.toast(`⭐ ${Save.starCount()}/${TOTAL_STARS} stars!`); }
+    if (this.lastNewStar) { this.lastNewStar = false; UI.toast(`⭐ ${Save.starCount()}/${ALL_STARS} stars!`); }
   }
 
   // ---------------------------------------------------------------- free play (pick any game from the title)
@@ -237,7 +253,7 @@ class Game {
     UI.results({
       title: 'Play a game', sub: 'Pick any minigame', reward: '',
       buttons: [
-        ...Object.keys(MINIGAMES).map(id => ({ label: `${MINIGAMES[id].icon} ${MINIGAMES[id].title}`, cb: () => this.startMinigame(id) })),
+        ...[...BASE_IDS, ...(Save.starCount() >= TOTAL_STARS ? Object.keys(FROST) : [])].map(id => ({ label: `${MINIGAMES[id].icon} ${MINIGAMES[id].title}`, cb: () => this.startMinigame(id) })),
         { label: 'Back', cb: () => { this.free = false; } },
       ],
     });
@@ -255,7 +271,7 @@ class Game {
     if (this.busy) return;
     this.free = false;
     Audio.unlock(); Audio.sfx('click');
-    const ids = Object.keys(MINIGAMES).sort(() => Math.random() - 0.5).slice(0, PARTY_ROUNDS);
+    const ids = [...BASE_IDS].sort(() => Math.random() - 0.5).slice(0, PARTY_ROUNDS);
     this.party = { ids, round: 0, pts: 0 };
     this.busy = true;
     UI.wipe(() => {
@@ -570,7 +586,7 @@ class Game {
     });
     this.busy = false;
     Save.addCoins(coins);
-    if (r && r.win && Save.giveStar(id)) { this.world.refreshGates(true); UI.toast(`⭐ ${Save.starCount()}/${TOTAL_STARS} stars!`); }
+    if (r && r.win && Save.giveStar(id)) { this.world.refreshGates(true); UI.toast(`⭐ ${Save.starCount()}/${ALL_STARS} stars!`); }
     else UI.toast(`+${coins} coins`);
     UI.setHud({ stars: Save.starCount(), coins: Save.data.coins });
   }

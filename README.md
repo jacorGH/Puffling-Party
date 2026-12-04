@@ -96,3 +96,6 @@ In a room (or the invite screen) tap **Name** to type the name your friend sees.
 
 ## Quality of life
 Screen stays awake while playing (`js/engine/wake.js`). Settings (title screen or pause menu): music and sound volume, left-handed layout. First-time tips appear once. On iPhone Safari a one-time hint suggests Add to Home Screen. If an online connection drops, both players see a Reconnect screen and the session resumes at the vote (or back in the shared world). After any online game the vote screen offers a one-tap Rematch.
+
+## World 2: Frosty Flurry Isles
+Open the Star Castle (all 6 stars) and follow the new bridge behind it north to **Flurry Landing**. Five snowy islands, each a frosty remix of a World 1 game, unlock in order with ⭐ 6 through 10 (11 stars total): Icy Raceway (steering slides), Snowball Smash (ice floor, faster crumble), Cocoa Cove (faster treats, tougher rival), Icicle Hop (faster road, 2 hearts), Crystal Garden (sharper CPU, faster blocks). The sky turns frosty and snow falls as you walk north, and the minimap switches to the north view. Frost rules live behind `game.frost` in each game file; the islands and gates are plain data (`ISLANDS`/`BRIDGES` in `js/world/overworld.js`), so World 3 is the same recipe. Co-op roaming and pooled stars work here too, and the frosty games show up in Play a Game once the castle is open.

@@ -18,7 +18,7 @@ export class SkyHop {
     setupLights(S);
     this.mp = this.game.mp || null;
     this.coop = !!this.mp && this.mp.mode === 'coop';
-    this.maxHearts = this.coop ? 5 : 3;
+    this.maxHearts = this.coop ? 5 : (this.game.frost ? 2 : 3);
     this.rnd = seededRandom(this.mp ? this.mp.seed : (Math.random() * 1e9) | 0);
     this.runT = 0; this.netT = 0;
     this.t = 0; this.z = 0; this.x = 0; this.y = 0; this.vy = 0; this.lane = 1; this.hearts = this.maxHearts; this.coins = 0;
@@ -162,7 +162,7 @@ export class SkyHop {
     if (this.running && !this.over) {
       this.inv = Math.max(0, this.inv - dt);
       this.runT += dt;
-      const base = 15 + prog * 9;
+      const base = (15 + prog * 9) * (this.game.frost ? 1.1 : 1);
       this.speedMul += (1 - this.speedMul) * Math.min(1, dt * 1.5);
       this.z += base * this.speedMul * dt;
     } else if (this.over) {

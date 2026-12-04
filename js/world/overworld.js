@@ -19,6 +19,13 @@ export const ISLANDS = {
   castle: { x: 0,   z: -44, r: 11, top: PAL.butter, name: 'Star Castle' },
   catch:  { x: -24, z: 32,  r: 10, top: PAL.pink,   name: 'Cupcake Cove' },
   hop:    { x: 0,   z: 42,  r: 10, top: PAL.lime,   name: 'Sky Hop Hills' },
+  // ---- World 2: Frosty Flurry Isles (north of the Star Castle)
+  fhub:    { x: 0,   z: -92,  r: 14, top: 0xf2fbff, name: 'Flurry Landing',  snow: true },
+  fracer:  { x: -36, z: -102, r: 10, top: 0xdaf1ff, name: 'Icy Raceway',     snow: true, star: 'racer2' },
+  farena:  { x: 34,  z: -100, r: 10, top: 0xe3e9ff, name: 'Snowball Smash',  snow: true, star: 'arena2' },
+  fcatch:  { x: -28, z: -132, r: 10, top: 0xfff0f8, name: 'Cocoa Cove',      snow: true, star: 'catch2' },
+  fhop:    { x: 28,  z: -130, r: 10, top: 0xd5f7ee, name: 'Icicle Hop',      snow: true, star: 'hop2' },
+  fpuzzle: { x: 0,   z: -138, r: 11, top: 0xe8f7ff, name: 'Crystal Garden',  snow: true, star: 'puzzle2' },
 };
 const BRIDGES = [
   { id: 'b-puzzle', from: 'hub', to: 'puzzle', need: 0 },
@@ -27,12 +34,43 @@ const BRIDGES = [
   { id: 'b-catch',  from: 'hub', to: 'catch',  need: 3 },
   { id: 'b-hop',    from: 'hub', to: 'hop',    need: 4 },
   { id: 'b-castle', from: 'hub', to: 'castle', need: 6 },
+  // World 2
+  { id: 'b-frost',   from: 'castle', to: 'fhub',    need: 6 },
+  { id: 'b-fracer',  from: 'fhub',   to: 'fracer',  need: 6 },
+  { id: 'b-farena',  from: 'fhub',   to: 'farena',  need: 7 },
+  { id: 'b-fcatch',  from: 'fhub',   to: 'fcatch',  need: 8 },
+  { id: 'b-fhop',    from: 'fhub',   to: 'fhop',    need: 9 },
+  { id: 'b-fpuzzle', from: 'fhub',   to: 'fpuzzle', need: 10 },
 ];
-export const TOTAL_STARS = 6;
+export const TOTAL_STARS = 6;      // World 1: opens the Star Castle
+export const ALL_STARS = 11;       // World 1 (6) + World 2 (5)
+const FROST_BG = new THREE.Color(0xdde9ff), SKY_BG = new THREE.Color(0xbfe9ff);
+const FROST_WATER = new THREE.Color(0xb6ddf5), SKY_WATER = new THREE.Color(0x8fdcff);
 const BW = 2.2;        // bridge half width
 const PR = 0.45;       // player radius
 const SPEED = 6, RUN = 9.5, GRAV = 24, JUMP = 8.5;
 const PADS_CENTER = { x: -5, z: -9 };
+
+// ---- World 2 props
+function makePine(h = 2) {
+  const g = new THREE.Group();
+  const trunk = mesh(GEO.cyl, toon(PAL.choco), 0.12, h * 0.25, 0.12); trunk.position.y = h * 0.12; g.add(trunk);
+  [[0.62, 0.5, 0.0], [0.5, 0.4, 0.3], [0.36, 0.34, 0.58]].forEach(([r, hh, y], i) => {
+    const c = mesh(GEO.cone, toon(i % 2 ? 0x8fd9c0 : 0x78cdb0), r * h * 0.7, hh * h, r * h * 0.7); c.position.y = h * (0.28 + y * 0.8); g.add(c);
+    const cap = mesh(GEO.cone, toon(0xf6fcff), r * h * 0.5, hh * h * 0.45, r * h * 0.5); cap.position.y = h * (0.28 + y * 0.8) + hh * h * 0.26; g.add(cap);
+  });
+  return g;
+}
+function makeSnowman(s = 1) {
+  const g = new THREE.Group();
+  const b = mesh(GEO.sph, toon(0xffffff), 0.55 * s); b.position.y = 0.5 * s; g.add(b);
+  const m = mesh(GEO.sph, toon(0xffffff), 0.4 * s); m.position.y = 1.2 * s; g.add(m);
+  const h = mesh(GEO.sph, toon(0xffffff), 0.3 * s); h.position.y = 1.72 * s; g.add(h);
+  const nose = mesh(GEO.cone, toon(PAL.peach), 0.06 * s, 0.26 * s, 0.06 * s); nose.rotation.x = Math.PI / 2; nose.position.set(0, 1.72 * s, 0.34 * s); g.add(nose);
+  for (const sd of [-1, 1]) { const e = mesh(GEO.sphLo, toon(PAL.ink), 0.04 * s); e.position.set(sd * 0.1 * s, 1.8 * s, 0.26 * s); g.add(e); }
+  const scarf = mesh(GEO.cyl, toon(PAL.hot), 0.34 * s, 0.1 * s, 0.34 * s); scarf.position.y = 1.5 * s; g.add(scarf);
+  return g;
+}
 
 export class Overworld {
   constructor(game) {
@@ -64,7 +102,7 @@ export class Overworld {
 
     // water + sparkles
     const water = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), toon(0x8fdcff));
-    water.rotation.x = -Math.PI / 2; water.position.y = -1.4; S.add(water);
+    water.rotation.x = -Math.PI / 2; water.position.y = -1.4; S.add(water); this.water = water;
     this.foam = [];
     for (const k in ISLANDS) {
       const I = ISLANDS[k];
@@ -82,9 +120,9 @@ export class Overworld {
     // islands (cake layers with frosting drips)
     for (const k in ISLANDS) {
       const I = ISLANDS[k];
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(I.r, I.r * 0.7, 4, 48), toon(0xffe0c2));
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(I.r, I.r * 0.7, 4, 48), toon(I.snow ? 0xdcecff : 0xffe0c2));
       base.position.set(I.x, -2.35, I.z); S.add(base);
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(I.r * 0.93, I.r * 0.9, 0.35, 48), toon(PAL.pink));
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(I.r * 0.93, I.r * 0.9, 0.35, 48), toon(I.snow ? 0x8fd0ff : PAL.pink));
       band.position.set(I.x, -2.2, I.z); S.add(band);
       const frost = new THREE.Mesh(new THREE.CylinderGeometry(I.r + 0.2, I.r + 0.2, 0.5, 48), toon(I.top));
       frost.position.set(I.x, -0.25, I.z); S.add(frost);
@@ -97,7 +135,7 @@ export class Overworld {
       // little flowers
       const fl = new THREE.InstancedMesh(GEO.sphLo, toon(0xffffff), 30);
       const m4 = new THREE.Matrix4(), col = new THREE.Color();
-      const flowerCols = [PAL.pink, PAL.butter, PAL.white, PAL.lav, PAL.sky];
+      const flowerCols = I.snow ? [PAL.white, 0xcfeaff, 0xe3d9ff, PAL.white, 0xbfe3ff] : [PAL.pink, PAL.butter, PAL.white, PAL.lav, PAL.sky];
       for (let i = 0; i < 30; i++) {
         const a = rnd() * Math.PI * 2, r = 3 + rnd() * (I.r - 4);
         m4.makeScale(0.16, 0.1, 0.16).setPosition(I.x + Math.cos(a) * r, 0.05, I.z + Math.sin(a) * r);
@@ -162,7 +200,10 @@ export class Overworld {
         const r = I.r - 1.6 - rnd() * 1.2;
         const x = I.x + Math.cos(a) * r, z = I.z + Math.sin(a) * r;
         let t;
-        if (rnd() < 0.75) { t = makeLollipop(cols[(i + k.length) % cols.length], 1.4 + rnd() * 1.2); this.obstacles.push({ x, z, r: 0.55 }); }
+        if (I.snow) {
+          if (rnd() < 0.78) { t = makePine(1.6 + rnd() * 1.4); this.obstacles.push({ x, z, r: 0.6 }); }
+          else { t = makeSnowman(0.8 + rnd() * 0.3); this.obstacles.push({ x, z, r: 0.6 }); }
+        } else if (rnd() < 0.75) { t = makeLollipop(cols[(i + k.length) % cols.length], 1.4 + rnd() * 1.2); this.obstacles.push({ x, z, r: 0.55 }); }
         else { t = makeMushroom([PAL.red, PAL.hot, PAL.grape][i % 3], 0.6 + rnd() * 0.3); this.obstacles.push({ x, z, r: 0.6 }); }
         t.position.set(x, 0, z); t.rotation.y = rnd() * 6; S.add(t);
       }
@@ -245,6 +286,9 @@ export class Overworld {
       c.visible = !this.coins[i].taken;
     });
 
+    // ---- World 2 (after the World 1 coins so saved coin indexes stay valid)
+    this.buildFrost();
+
     // signs
     this.addSign(-9, -8.5, 'Flower Lock', [
       'Flower Lock: step on a flower to flip it AND both flowers next to it.',
@@ -255,6 +299,94 @@ export class Overworld {
       'Welcome to Sugarplum Meadow!',
       'Win minigames and solve puzzles to earn ⭐ stars. Stars open the candy gates to new islands.',
     ]);
+  }
+
+  buildFrost() {
+    const S = this.scene, F = ISLANDS;
+    // NPCs (hosts of the frosty remixes + a guide)
+    this.addNPC('frostina', { x: -4, z: -88, opts: { color: 0xe3f4ff, accent: PAL.sky, hat: 'bow', hatColor: PAL.sky, ears: 'round' }, name: 'Frostina', fn: () => this.talkFrostina() });
+    this.addNPC('skye', { x: F.fracer.x, z: F.fracer.z + 1, opts: { color: PAL.sky, accent: PAL.white, hat: 'goggles', hatColor: PAL.lav }, name: 'Skater Skye', fn: () => this.talkGame('racer2') });
+    this.addNPC('flurry', { x: F.farena.x, z: F.farena.z + 1, opts: { color: PAL.white, accent: PAL.sky, hat: 'helmet', hatColor: PAL.sky }, name: 'Flurry', fn: () => this.talkGame('arena2') });
+    this.addNPC('cocoa', { x: F.fcatch.x, z: F.fcatch.z + 1, opts: { color: PAL.cookie, accent: PAL.white, hat: 'cap', hatColor: PAL.hot }, name: 'Cocoa', fn: () => this.talkGame('catch2') });
+    this.addNPC('ike', { x: F.fhop.x, z: F.fhop.z + 1, opts: { color: 0xd5f7ee, accent: PAL.mint, ears: 'bunny', sprout: false }, name: 'Icicle Ike', fn: () => this.talkGame('hop2') });
+    this.addNPC('kit', { x: F.fpuzzle.x, z: F.fpuzzle.z + 1, opts: { color: PAL.lav, accent: PAL.white, ears: 'bunny', hat: 'bow', hatColor: PAL.sky }, name: 'Crystal Kit', fn: () => this.talkGame('puzzle2') });
+    [['Frosty Speedway', F.fracer.x, F.fracer.z + 1], ['Snowball Bowl', F.farena.x, F.farena.z + 1], ['Cocoa Catch', F.fcatch.x, F.fcatch.z + 1], ['Icicle Hop', F.fhop.x, F.fhop.z + 1], ['Crystal Blocks', F.fpuzzle.x, F.fpuzzle.z + 1]].forEach(([t, x, z]) => {
+      const l = makeLabel(t, { scale: 0.8, bg: '#e4f4ff', border: '#7cc8ff' }); l.position.set(x, 2.9, z); S.add(l);
+    });
+    this.addSign(4.5, -80, 'Flurry Landing', ['Welcome to the Frosty Flurry Isles!', 'Five frosty remixes wait on the islands around this landing. Each star you win opens the next gate.']);
+
+    const ice = c => toon(c, { emissive: 0x16304a });
+    const crystal = (x, z, h, c = 0xbfe6ff) => { const k = mesh(GEO.cone, ice(c), 0.5 * h * 0.5, h, 0.5 * h * 0.5); k.position.set(x, h / 2, z); S.add(k); this.obstacles.push({ x, z, r: 0.5 * h * 0.5 + 0.1 }); };
+    // landing: crystal cluster + big snowman
+    crystal(6, -96, 2.4); crystal(7.4, -95, 1.6, 0xd9ecff); crystal(5.2, -94.6, 1.2, 0xe6dcff);
+    const big = makeSnowman(2); big.position.set(-8, 0, -96); S.add(big); this.obstacles.push({ x: -8, z: -96, r: 1.3 });
+    // racer: parked ice sled + banner poles
+    const sled = this.makeMiniKart(PAL.sky); sled.position.set(F.fracer.x + 4, 0, F.fracer.z - 5); sled.rotation.y = -0.6; S.add(sled); this.obstacles.push({ x: F.fracer.x + 4, z: F.fracer.z - 5, r: 1.3 });
+    // arena: ring of ice bumpers
+    for (let i = 0; i < 4; i++) {
+      const a = 0.2 + i * 0.5, x = F.farena.x + Math.cos(a) * 5.5, z = F.farena.z + Math.sin(a) * 5.5;
+      const bp = mesh(GEO.cyl, ice(i % 2 ? 0xbfe6ff : 0xffffff), 0.7, 1.1, 0.7); bp.position.set(x, 0.55, z); S.add(bp);
+      const cap = mesh(GEO.sph, toon(PAL.white), 0.72, 0.3, 0.72); cap.position.set(x, 1.1, z); S.add(cap);
+      this.obstacles.push({ x, z, r: 0.8 });
+    }
+    // catch: giant cocoa mug
+    const mug = new THREE.Group(); mug.position.set(F.fcatch.x - 4.5, 0, F.fcatch.z - 4); S.add(mug);
+    const cup = mesh(GEO.cyl, toon(PAL.white), 1.5, 2.2, 1.5); cup.position.y = 1.1; mug.add(cup);
+    const cocoa = mesh(GEO.cyl, toon(PAL.choco), 1.3, 0.1, 1.3); cocoa.position.y = 2.2; mug.add(cocoa);
+    for (const [x, z] of [[-0.4, 0.2], [0.5, -0.3], [0.1, 0.6]]) { const m = mesh(GEO.sphLo, toon(PAL.white), 0.34); m.position.set(x, 2.35, z); mug.add(m); }
+    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.18, 8, 16), toon(PAL.white)); handle.position.set(1.6, 1.2, 0); mug.add(handle);
+    this.obstacles.push({ x: F.fcatch.x - 4.5, z: F.fcatch.z - 4, r: 1.8 });
+    // hop: icicle arch
+    const arch = new THREE.Group(); arch.position.set(F.fhop.x + 5, 0, F.fhop.z - 3); S.add(arch);
+    for (let i = 0; i < 9; i++) { const a = i / 8 * Math.PI; const k = mesh(GEO.cone, ice(0xcfeaff), 0.22, 0.9 + (i % 3) * 0.3, 0.22); k.position.set(Math.cos(a) * 2.8, 2.6 + Math.sin(a) * 1.4, 0); k.rotation.z = Math.PI; arch.add(k); }
+    for (const sd of [-1, 1]) { const p = mesh(GEO.cyl, ice(0xbfe6ff), 0.35, 3.0, 0.35); p.position.set(sd * 2.8, 1.5, 0); arch.add(p); this.obstacles.push({ x: F.fhop.x + 5 + sd * 2.8, z: F.fhop.z - 3, r: 0.4 }); }
+    // puzzle: crystal block sculpture
+    const sculpt = new THREE.Group(); sculpt.position.set(F.fpuzzle.x, 0, F.fpuzzle.z - 5.5); S.add(sculpt);
+    [[0, 0, 0xbfe6ff], [1, 0, 0xbfe6ff], [1, 1, 0xd9ecff], [2, 1, 0xd9ecff], [0, 1, 0xe6dcff], [0, 2, 0xe6dcff], [1, 2, 0xffffff], [2, 2, 0xffffff]].forEach(([x, y, c]) => { const b = mesh(GEO.box, ice(c), 0.95); b.position.set(x - 1, y + 0.5, 0); sculpt.add(b); });
+    this.obstacles.push({ x: F.fpuzzle.x, z: F.fpuzzle.z - 5.5, r: 1.8 });
+    // coins
+    const coinGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.1, 20); coinGeo.rotateX(Math.PI / 2);
+    const coinMat = toon(PAL.gold, { emissive: 0x5a3c00 });
+    const base = this.coins.length;
+    const spots = [];
+    for (const k of ['fhub', 'fracer', 'farena', 'fcatch', 'fhop', 'fpuzzle']) {
+      const I = F[k], d = k === 'fhub' ? 5 : 3.5;
+      for (const [ox, oz] of [[d, d], [-d, d], [-d, -d], [d, -d]]) spots.push([I.x + ox, I.z + oz]);
+    }
+    spots.forEach(([x, z], j) => {
+      const i = base + j;
+      const c = new THREE.Mesh(coinGeo, coinMat); c.position.set(x, 0.9, z); S.add(c);
+      this.coins.push({ mesh: c, i, taken: Save.data.coinsTaken.includes(i) }); c.visible = !this.coins[this.coins.length - 1].taken;
+    });
+    // snowfall (follows the player, fades in over the frosty isles)
+    const N = 220, pos = new Float32Array(N * 3);
+    for (let i = 0; i < N; i++) { pos[i * 3] = (Math.random() - 0.5) * 50; pos[i * 3 + 1] = Math.random() * 22; pos[i * 3 + 2] = (Math.random() - 0.5) * 50; }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    this.snow = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.3, transparent: true, opacity: 0, depthWrite: false }));
+    this.snow.frustumCulled = false; this.snowN = N; S.add(this.snow);
+    this.frostK = 0;
+  }
+
+  updateFrost(dt) {
+    const P = this.player.position;
+    const f = Math.max(0, Math.min(1, (-P.z - 56) / 16));
+    this.frostK += (f - this.frostK) * Math.min(1, dt * 2);
+    const k = this.frostK;
+    this.scene.background.lerpColors(SKY_BG, FROST_BG, k);
+    this.scene.fog.color.copy(this.scene.background);
+    if (this.water) this.water.material.color.lerpColors(SKY_WATER, FROST_WATER, k);
+    const sn = this.snow; if (!sn) return;
+    sn.material.opacity = 0.9 * k; sn.visible = k > 0.02;
+    if (!sn.visible) return;
+    const a = sn.geometry.attributes.position, arr = a.array;
+    for (let i = 0; i < this.snowN; i++) {
+      const j = i * 3;
+      arr[j + 1] -= dt * (2.0 + (i % 5) * 0.35); arr[j] += Math.sin(this.t * 0.8 + i) * dt * 0.6;
+      if (arr[j + 1] < 0) { arr[j + 1] = 20 + Math.random() * 3; arr[j] = P.x + (Math.random() - 0.5) * 50; arr[j + 2] = P.z + (Math.random() - 0.5) * 50; }
+      if (Math.abs(arr[j] - P.x) > 26) arr[j] = P.x + (Math.random() - 0.5) * 50;
+      if (Math.abs(arr[j + 2] - P.z) > 26) arr[j + 2] = P.z + (Math.random() - 0.5) * 50;
+    }
+    a.needsUpdate = true;
   }
 
   makeMiniKart(color) {
@@ -390,8 +522,20 @@ export class Overworld {
       ['catch', 'Sprinkles bakes at Cupcake Cove, south-west. The gate needs ⭐ 3.'],
       ['hop', 'Hoppy runs the Sky Hop Hills to the south. The gate needs ⭐ 4.'],
     ].find(([id]) => !Save.hasStar(id));
-    const line = H ? H[1] : 'You found every star! The Star Castle to the north awaits!';
-    UI.dialog({ name: 'Mayor Puffington', pages: [`Hello, little Puffling! You have ${n} of ${TOTAL_STARS} stars.`, line, 'Spend your coins at Bea\'s Boutique near the fountain, or try Party Mode from the title screen!'] });
+    const line = H ? H[1] : 'You found every star here! Visit the Star Castle, then follow the bridge behind it north to the Frosty Flurry Isles!';
+    UI.dialog({ name: 'Mayor Puffington', pages: [`Hello, little Puffling! You have ${n} of ${ALL_STARS} stars.`, line, 'Spend your coins at Bea\'s Boutique near the fountain, or try Party Mode from the title screen!'] });
+  }
+
+  talkFrostina() {
+    const n = Save.starCount();
+    const H = [
+      ['racer2', 'Skater Skye zips around the Icy Raceway to the west. The ice is slippery, so steer early!'],
+      ['arena2', 'Flurry guards Snowball Smash to the east. Its gate needs ⭐ 7. The floor is all ice: you will slide!'],
+      ['catch2', 'Cocoa pours hot treats at Cocoa Cove, north-west. Its gate needs ⭐ 8.'],
+      ['hop2', 'Icicle Ike hops along the glittering Icicle Hop, north-east. The gate needs ⭐ 9.'],
+      ['puzzle2', 'Crystal Kit waits in the Crystal Garden, far to the north. The gate needs ⭐ 10. Kit does not blunder much!'],
+    ].find(([id]) => !Save.hasStar(id));
+    UI.dialog({ name: 'Frostina', pages: [`Brrr-illiant, you made it to Flurry Landing! You have ${n} of ${ALL_STARS} stars.`, H ? H[1] : 'You cleared the Frosty Flurry Isles! More worlds are on the way. 🎉'] });
   }
 
   talkBea() {
@@ -417,7 +561,7 @@ export class Overworld {
     if (Save.starCount() >= TOTAL_STARS) {
       UI.dialog({ name: 'Star Castle', pages: [
         'The castle doors swing open and the Great Star twinkles hello!',
-        'You restored the Sweet Isles! 🎉 New worlds — plus Co-op and Versus play with friends — are on the way.',
+        'You restored the Sweet Isles! 🎉 A frosty bridge behind the castle now leads north to the Frosty Flurry Isles!',
       ] });
       Audio.sfx('win');
     } else UI.dialog({ name: 'Star Castle', pages: ['The doors are sealed by starlight…', `Bring all ${TOTAL_STARS} stars to open them.`] });
@@ -641,6 +785,7 @@ export class Overworld {
     for (let i = 0; i < pos.count; i++) { const x = pos.getX(i); pos.setZ(i, Math.sin(this.t * 6 + x * 3) * 0.12 * (x + 0.7)); }
     pos.needsUpdate = true;
 
+    this.updateFrost(dt);
     this.updateCamera(dt);
     this.updatePrompt();
     this.updateFx(dt);
@@ -659,7 +804,7 @@ export class Overworld {
     this.puff(this.player.position.x, 1.2, this.player.position.z, 0xffcf3f, 14, 3.5, 4);
     UI.setHud({ stars: Save.starCount() });
     if (fresh) {
-      UI.toast(`⭐ Star get! (${Save.starCount()}/${TOTAL_STARS})`, 2600);
+      UI.toast(`⭐ Star get! (${Save.starCount()}/${ALL_STARS})`, 2600);
       setTimeout(() => this.refreshGates(true), 900);
     }
   }
@@ -747,7 +892,7 @@ export class Overworld {
   drawMap(dt) {
     this.mapT -= dt; if (this.mapT > 0) return; this.mapT = 0.12;
     const cv = document.getElementById('wmap'); if (!cv) return;
-    const g = cv.getContext('2d'), sc = 1.08, ox = 46, oz = 56;
+    const g = cv.getContext('2d'), fv = this.player.position.z < -62, sc = fv ? 1.0 : 1.08, ox = fv ? 54 : 46, oz = fv ? 150 : 56;
     const X = x => (x + ox) * sc, Z = z => (z + oz) * sc;
     g.clearRect(0, 0, cv.width, cv.height);
     g.fillStyle = 'rgba(255,255,255,.7)'; g.beginPath(); g.roundRect(0, 0, cv.width, cv.height, 14); g.fill();
@@ -762,8 +907,8 @@ export class Overworld {
     for (const k in ISLANDS) {
       const I = ISLANDS[k]; g.fillStyle = '#' + I.top.toString(16).padStart(6, '0');
       g.beginPath(); g.arc(X(I.x), Z(I.z), I.r * sc * 0.8, 0, 7); g.fill();
-      const gm = ['puzzle', 'racer', 'arena', 'catch', 'hop'].includes(k);
-      if (gm && Save.hasStar(k)) { g.font = '11px sans-serif'; g.textAlign = 'center'; g.fillText('⭐', X(I.x), Z(I.z) + 4); }
+      const sid = I.star || (['puzzle', 'racer', 'arena', 'catch', 'hop'].includes(k) ? k : null);
+      if (sid && Save.hasStar(sid)) { g.font = '11px sans-serif'; g.textAlign = 'center'; g.fillText('⭐', X(I.x), Z(I.z) + 4); }
     }
     if (this.buddy && this.game.mp && this.game.mp.roam) {
       g.fillStyle = '#4aa8ff'; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(X(this.bt.x), Z(this.bt.z), 4.5, 0, 7); g.fill(); g.stroke();
@@ -790,7 +935,7 @@ export class Overworld {
 
   // where to drop the player after returning from a minigame
   spawnFor(id) {
-    const n = { puzzle: 'blockbun', racer: 'zoomi', arena: 'bumbo', catch: 'sprinkles', hop: 'hoppy' }[id];
+    const n = { puzzle: 'blockbun', racer: 'zoomi', arena: 'bumbo', catch: 'sprinkles', hop: 'hoppy', racer2: 'skye', arena2: 'flurry', catch2: 'cocoa', hop2: 'ike', puzzle2: 'kit' }[id];
     const npc = this.npcs.find(x => x.id === n);
     return npc ? { x: npc.x, z: npc.z + 2.2, yaw: Math.PI } : null;
   }

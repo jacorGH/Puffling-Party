@@ -162,7 +162,7 @@ export class BlockBattle {
     if (this.paused || this.over) return this.updateFx(dt);
     if (!this.running) return this.updateFx(dt);
     this.t += dt;
-    const interval = Math.max(0.12, 0.85 - this.t * 0.005);
+    const interval = this.game.frost ? Math.max(0.1, 0.78 - this.t * 0.0065) : Math.max(0.12, 0.85 - this.t * 0.005);
 
     // player DAS
     if (this.das.dir) { this.das.t -= dt; while (this.das.t <= 0) { this.das.t += 0.05; this.doMove(this.das.dir); } }
@@ -172,7 +172,7 @@ export class BlockBattle {
     // CPU
     const cpu = this.cpu;
     if (!this.mp && !cpu.dead) {
-      if (cpu.pieces !== this.cpuLast) { this.cpuLast = cpu.pieces; this.cpuPlan = choosePlan(cpu, this.cpuRng, 0.03, 0.15); this.cpuThink = 0.3; }
+      if (cpu.pieces !== this.cpuLast) { this.cpuLast = cpu.pieces; this.cpuPlan = choosePlan(cpu, this.cpuRng, this.game.frost ? 0.01 : 0.03, this.game.frost ? 0.07 : 0.15); this.cpuThink = 0.3; }
       if (this.cpuThink > 0) this.cpuThink -= dt;
       else {
         this.cpuStep -= dt;

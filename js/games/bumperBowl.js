@@ -112,7 +112,7 @@ export class BumperBowl {
   updateCrumble(dt) {
     this.crumbleT -= dt;
     if (this.crumbleT > 0) return;
-    this.crumbleT = Math.max(0.3, 1.3 - this.t * 0.018);
+    this.crumbleT = this.game.frost ? Math.max(0.25, 1.0 - this.t * 0.02) : Math.max(0.3, 1.3 - this.t * 0.018);
     const solid = [...this.tiles.values()].filter(t => t.state === 'solid');
     if (solid.length <= 1) return;
     let pick;
@@ -233,8 +233,8 @@ export class BumperBowl {
     if (!f.falling) {
       const acc = (f.human ? 30 : 25) * (f.big ? 0.9 : 1);
       f.vx += ix * acc * dt; f.vz += iz * acc * dt;
-      const damp = Math.exp(-3.2 * dt); f.vx *= damp; f.vz *= damp;
-      const sp = Math.hypot(f.vx, f.vz), cap = 7.5;
+      const damp = Math.exp(-(this.game.frost ? 1.7 : 3.2) * dt); f.vx *= damp; f.vz *= damp;
+      const sp = Math.hypot(f.vx, f.vz), cap = this.game.frost ? 8.6 : 7.5;
       if (sp > cap && f.dashT <= 0 && f.kbT <= 0) { const ns = cap + (sp - cap) * Math.exp(-4 * dt); f.vx *= ns / sp; f.vz *= ns / sp; }
       if (dash && f.dashCd <= 0) {
         let dx = ix, dz = iz; const m = Math.hypot(dx, dz);

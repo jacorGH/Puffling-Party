@@ -198,7 +198,7 @@ export class Speedway {
       const m = this.makeKart(def); this.scene.add(m);
       const T = this.T[idx];
       return {
-        def, mesh: m, human: !!def.human, skill: def.skill || 1, rubber: 1,
+        def, mesh: m, human: !!def.human, skill: (def.skill || 1) * (this.game.frost && !def.human ? 1.04 : 1), rubber: 1, sx: 0,
         pos: p, heading: Math.atan2(T.x, T.z), speed: 0, idx, lap: 0, half: true,
         item: null, rolling: 0, itemT: 0, boostT: 0, spinT: 0, spinVis: 0,
         finished: false, finishT: 0, place: slot + 1, laneT: this.rnd() * 10, lanePhase: this.rnd() * 6, lat,
@@ -308,7 +308,9 @@ export class Speedway {
         if (r.spinT <= 0) r.spinVis = 0;
       } else {
         r.speed += (target - r.speed) * (r.boostT > 0 ? 3 : 1.15) * dt;
-        r.heading -= ctrl.x * 2.6 * dt * Math.min(1, r.speed / 12);
+        let sx = ctrl.x;
+        if (this.game.frost && r.human) { r.sx += (ctrl.x - r.sx) * (1 - Math.exp(-4.2 * dt)); sx = r.sx; }   // icy: steering lags and slides
+        r.heading -= sx * 2.6 * dt * Math.min(1, r.speed / 12);
       }
       r.pos.x += Math.sin(r.heading) * r.speed * dt;
       r.pos.z += Math.cos(r.heading) * r.speed * dt;

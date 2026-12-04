@@ -20,7 +20,8 @@ export class CupcakeCatch {
     this.spawnT = 0.6; this.stun = 0; this.running = false; this.over = false; this.shake = 0;
     this.mp = this.game.mp || null;
     this.rng = seededRandom(this.mp ? this.mp.seed : (Math.random() * 1e9) | 0);
-    this.rivalFinal = 52 + Math.floor(Math.random() * 14);
+    this.rivalName = this.game.frost ? 'Cocoa' : 'Sprinkles';
+    this.rivalFinal = (this.game.frost ? 68 : 52) + Math.floor(Math.random() * 14);
     this.goal = 105 + (this.mp ? this.mp.seed % 15 : Math.floor(Math.random() * 15));   // co-op team target
     this.oppScore = 0; this.sendT = 0;
     this.keys = {};
@@ -38,12 +39,12 @@ export class CupcakeCatch {
   rivalScore() { return Math.max(0, Math.round(this.rivalFinal * (this.elapsed / DUR) + Math.sin(this.elapsed * 1.3) * 1.5)); }
 
   spawn() {
-    const bad = this.rng() < Math.min(0.28, 0.14 + this.elapsed * 0.004);
+    const bad = this.rng() < (this.game.frost ? Math.min(0.36, 0.2 + this.elapsed * 0.005) : Math.min(0.28, 0.14 + this.elapsed * 0.004));
     let it;
     if (bad) it = BAD[Math.floor(this.rng() * BAD.length)];
     else { let r = this.rng() * GW; it = GOOD[0]; for (const g of GOOD) { r -= g.w; if (r <= 0) { it = g; break; } } }
     const m = this.w < 500 ? 22 : 40;
-    this.items.push({ ...it, bad, x: m + this.rng() * (this.w - m * 2), y: -30, rot: (this.rng() - 0.5) * 0.6, spin: (this.rng() - 0.5) * 2, vy: this.h * (0.3 + this.elapsed * 0.006) * (0.9 + this.rng() * 0.25) });
+    this.items.push({ ...it, bad, x: m + this.rng() * (this.w - m * 2), y: -30, rot: (this.rng() - 0.5) * 0.6, spin: (this.rng() - 0.5) * 2, vy: this.h * (this.game.frost ? 1.12 : 1) * (0.3 + this.elapsed * 0.006) * (0.9 + this.rng() * 0.25) });
   }
 
   pop(x, y, text, col) { this.pops.push({ x, y, text, col, t: 0.9 }); }
@@ -114,7 +115,7 @@ export class CupcakeCatch {
     Audio.sfx(win ? 'win' : 'lose');
     setTimeout(() => this.game.finish({
       win, title: win ? 'Sweet Win!' : 'So close!',
-      sub: win ? `You baked up ${this.score} points vs Sprinkles' ${this.rivalFinal}!` : `You scored ${this.score}, Sprinkles got ${this.rivalFinal}. Avoid 🥦 and 🍋 and chain catches for combos!`,
+      sub: win ? `You baked up ${this.score} points vs ${this.rivalName}'s ${this.rivalFinal}!` : `You scored ${this.score}, ${this.rivalName} got ${this.rivalFinal}. Avoid 🥦 and 🍋 and chain catches for combos!`,
       stat,
     }), 900);
   }
@@ -174,7 +175,7 @@ export class CupcakeCatch {
     g.fillStyle = 'rgba(255,255,255,.8)'; roundRect(g, bx0, T + 8, bwid, 14, 7); g.fill();
     g.fillStyle = this.timeLeft < 8 ? '#ff5f7a' : '#7fd4ff'; roundRect(g, bx0, T + 8, Math.max(8, bwid * Math.max(0, this.timeLeft) / DUR), 14, 7); g.fill();
     let label, theirs, scale;
-    if (!this.mp) { theirs = this.rivalScore(); label = `🧑‍🍳 Sprinkles ${theirs}`; scale = Math.max(1, this.rivalFinal); }
+    if (!this.mp) { theirs = this.rivalScore(); label = `🧑‍🍳 ${this.rivalName} ${theirs}`; scale = Math.max(1, this.rivalFinal); }
     else if (this.mp.mode === 'coop') { theirs = this.score + this.oppScore; label = `🤝 Team ${theirs} / ${this.goal}`; scale = this.goal; }
     else { theirs = this.oppScore; label = `🧑 ${this.game.oppName || 'Friend'} ${theirs}`; scale = Math.max(30, theirs, this.score); }
     g.fillStyle = '#7a52c9'; g.font = '600 13px Fredoka, sans-serif';
