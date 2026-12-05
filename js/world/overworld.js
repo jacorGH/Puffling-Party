@@ -9,8 +9,9 @@ import { Input } from '../engine/input.js';
 import { Audio } from '../engine/audio.js';
 import { Save } from '../engine/save.js';
 import { UI } from '../engine/ui.js';
-import { lookOpts, openShop } from '../engine/shop.js';
+import { lookOpts, openShop, TRAILS } from '../engine/shop.js';
 
+const TRAIL_COL = { sparkle: [0xfff2a0, 0xffffff, 0xffe066], hearts: [0xff7fb0, 0xff9bd0], snow: [0xffffff, 0xdff3ff], stars: [0xffd84a, 0xffb347, 0xfff2a0], bubbles: [0xbfe9ff, 0xe6f7ff, 0xffffff] };
 export const ISLANDS = {
   hub:    { x: 0,   z: 0,   r: 16, top: PAL.mint,   name: 'Sugarplum Meadow' },
   puzzle: { x: 30,  z: -20, r: 10, top: PAL.lav,    name: 'Puzzle Garden' },
@@ -79,7 +80,7 @@ export class Overworld {
     this.scene.background = new THREE.Color(0xbfe9ff);
     this.scene.fog = new THREE.Fog(0xbfe9ff, 70, 170);
     this.camera = new THREE.PerspectiveCamera(50, 1, 0.1, 400);
-    this.t = 0; this.buddy = null; this.bt = { x: 0, z: 0, r: 0, a: 0, m: 0 }; this.netT = 0; this.emotes = []; this.bdust = 0;
+    this.t = 0; this.buddy = null; this.bt = { x: 0, z: 0, r: 0, a: 0, m: 0 }; this.netT = 0; this.emotes = []; this.bdust = 0; this.tt = 0; this.bt2 = 0; this.peak = 0; this.curIsland = undefined; this.buddyTrail = 'none'; this.buddyName = '';
     this.obstacles = [];     // {x,z,r,active}
     this.interactables = []; // {x,z,r,label,y,fn,npc}
     this.coins = [];
@@ -547,7 +548,7 @@ export class Overworld {
   openBoutique() {
     UI.modal = true; this.shopOpen = true; this.vel.set(0, 0);
     openShop({
-      onEquip: () => { this.applyLook(); this.puff(this.player.position.x, 1, this.player.position.z, 0xff9bd0, 10, 2.5, 3); },
+      onEquip: () => { this.applyLook(); if (this.game.mp && this.game.net.connected) this.game.net.send({ t: 'look', look: Save.data.look }); this.puff(this.player.position.x, 1, this.player.position.z, 0xff9bd0, 10, 2.5, 3); },
       onClose: () => { this.shopOpen = false; setTimeout(() => { UI.modal = false; }, 80); },
     });
   }
@@ -573,20 +574,60 @@ export class Overworld {
     for (const E of this.emotes) E.sp.material.dispose();
     this.emotes = [];
     if (!look) { document.getElementById('emotes').classList.add('hidden'); return; }
+    this.buddyTrail = TRAILS.some(t => t.id === look.trail) ? look.trail : 'none'; this.buddyName = name;
     this.buddy = makePuffling(lookOpts(look));
     this.buddy.position.set(0, 0, 10); this.bt = { x: 0, z: 10, r: 0, a: 0, m: 0 };
     const tag = makeLabel(name || 'Friend', { scale: 0.7, bg: '#d9f1ff', border: '#7cc8ff', fg: '#2a5a8a' }); tag.position.y = 2.5; this.buddy.add(tag);
     this.scene.add(this.buddy);
     document.getElementById('emotes').classList.remove('hidden');
   }
+  setBuddyLook(look) {
+    if (!this.buddy) return;
+    const p = this.buddy.position.clone(), bt = this.bt;
+    this.buddyOn(look, this.buddyName); this.buddy.position.copy(p); this.bt = bt;
+    this.puff(p.x, 1.2, p.z, 0xff9bd0, 10, 2.5, 3);
+  }
   onNet(m) {
     if (m.t === 'w') this.bt = { x: m.x, z: m.z, r: m.r, a: m.a, m: m.m };
     else if (m.t === 'em' && this.buddy) this.emote(m.e, this.buddy, true);
   }
+  trailFx(trail, x, z, y = 0.5) {
+    const c = TRAIL_COL[trail]; if (!c) return;
+    this.puff(x + (Math.random() - 0.5) * 0.4, y + Math.random() * 0.5, z + (Math.random() - 0.5) * 0.4, c[(Math.random() * c.length) | 0], 1, 0.5, 1.3);
+  }
+  islandAt(P) {
+    for (const k in ISLANDS) { const I = ISLANDS[k]; if ((P.x - I.x) ** 2 + (P.z - I.z) ** 2 < (I.r - 0.8) ** 2) return k; }
+    return null;
+  }
+  // "Now entering" banner when the player steps onto a different island
+  checkIsland(P, frozen) {
+    const k = this.islandAt(P);
+    if (!k || k === this.curIsland) return;
+    const first = this.curIsland === undefined;
+    this.curIsland = k;
+    if (first || frozen || this.game.state !== 'world') return;
+    const el = document.getElementById('banner');
+    el.innerHTML = `<small>Now entering</small>${ISLANDS[k].name}`;
+    el.classList.remove('hidden', 'show'); void el.offsetWidth; el.classList.add('show');
+    clearTimeout(this._bt); this._bt = setTimeout(() => el.classList.add('hidden'), 2700);
+    Audio.sfx('click');
+  }
   // floating emoji bubble above the player or the buddy
+  // speech bubble with chat text; stays put for a few seconds
+  say(text, who, remote) {
+    for (let i = this.emotes.length - 1; i >= 0; i--) if (this.emotes[i].who === who && this.emotes[i].say) { const E = this.emotes[i]; who.remove(E.sp); E.sp.material.map.dispose(); E.sp.material.dispose(); this.emotes.splice(i, 1); }
+    const sp = makeLabel(text, { scale: 0.55, bg: remote ? '#e6f6ff' : '#ffffff', border: remote ? '#7cc8ff' : '#ffb6d9' }); sp.position.set(0, 3.3, 0); who.add(sp);
+    this.emotes.push({ sp, who, t: 0, dur: 4.2, rise: 0, say: true, y: 3.3 });
+    if (remote) Audio.sfx('unlock');
+  }
+  giftFx(who) {
+    const P = who.position;
+    for (let i = 0; i < 3; i++) setTimeout(() => this.puff(P.x, 1.6 + i * 0.3, P.z, [0xff7fb0, 0xffe066, 0x9fdcff][i], 8, 2.6, 3.5), i * 120);
+    this.emote('🎁', who, false);
+  }
   emote(e, who, remote) {
     const sp = makeLabel(e, { scale: 0.9 }); sp.position.set(0, 3.1, 0); who.add(sp);
-    this.emotes.push({ sp, who, t: 0 });
+    this.emotes.push({ sp, who, t: 0, dur: 1.8, rise: 0.7, y: 3.1 });
     Audio.sfx(remote ? 'unlock' : 'click');
     const P = who.position; this.puff(P.x, 1.8, P.z, e === '❤️' ? 0xff7fb0 : 0xffe066, 8, 2.2, 3);
   }
@@ -599,8 +640,8 @@ export class Overworld {
     const live = this.buddy && g.mp && g.mp.roam && g.state === 'world';
     for (let i = this.emotes.length - 1; i >= 0; i--) {
       const E = this.emotes[i]; E.t += dt;
-      E.sp.position.y = 3.1 + E.t * 0.7; E.sp.material.opacity = Math.max(0, Math.min(1, (1.8 - E.t) * 2));
-      if (E.t > 1.8) { E.who.remove(E.sp); E.sp.material.dispose(); this.emotes.splice(i, 1); }
+      E.sp.position.y = E.y + E.t * E.rise; E.sp.material.opacity = Math.max(0, Math.min(1, (E.dur - E.t) * 2));
+      if (E.t > E.dur) { E.who.remove(E.sp); E.sp.material.dispose(); this.emotes.splice(i, 1); }
     }
     if (!live) return;
     const B = this.buddy, T = this.bt, k = 1 - Math.exp(-12 * dt);
@@ -609,6 +650,8 @@ export class Overworld {
     B.userData.animate(this.t, T.m, T.a, dt);
     this.bdust -= dt;
     if (T.m > 0.6 && T.a < 0.05 && this.bdust <= 0) { this.bdust = 0.12; this.puff(B.position.x, 0.08, B.position.z, 0xffffff, 1, 0.8, 0.6); }
+    this.bt2 -= dt;
+    if (this.bt2 <= 0 && T.m > 0.2) { this.bt2 = 0.07; this.trailFx(this.buddyTrail, B.position.x, B.position.z, T.a + 0.5); }
     this.netT -= dt;
     if (this.netT <= 0 && g.net.connected) {
       this.netT = 0.1; const P = this.player.position;
@@ -629,6 +672,7 @@ export class Overworld {
     Audio.music('world');
     this.refreshGates(true);
     this.snapCamera();
+    this.curIsland = this.islandAt(this.player.position);
     if (this.buddy && this.game.mp && this.game.mp.roam) document.getElementById('emotes').classList.remove('hidden');
   }
 
@@ -640,15 +684,18 @@ export class Overworld {
 
   refreshGates(animate) {
     const stars = Save.starCount();
-    let opened = 0;
+    let opened = 0; const burst = [];
     for (const g of this.gates) {
       if (g.open || stars < g.b.need) continue;
       g.open = true; g.ob.active = false;
       const seen = Save.data.gatesSeen.includes(g.b.id);
-      if (animate && !seen) { g.anim = 0; opened++; Save.data.gatesSeen.push(g.b.id); Save.write(); }
+      if (animate && !seen) { g.anim = 0; opened++; burst.push(g); Save.data.gatesSeen.push(g.b.id); Save.write(); }
       else { g.wall.visible = false; g.lock.visible = false; g.label.visible = false; if (!seen) { Save.data.gatesSeen.push(g.b.id); Save.write(); } }
     }
-    if (opened) { setTimeout(() => { Audio.sfx('unlock'); UI.toast(opened > 1 ? 'Candy gates opened!' : 'A candy gate opened!'); }, 500); }
+    if (opened) { setTimeout(() => {
+      Audio.sfx('unlock'); UI.toast(opened > 1 ? 'Candy gates opened!' : 'A candy gate opened!');
+      for (const g of burst) for (let i = 0; i < 4; i++) setTimeout(() => this.puff(g.wall.parent.position.x, 1 + i * 0.5, g.wall.parent.position.z, [0xffd84a, 0xff7fb8, 0xffffff, 0x9fdcff][i], 10, 3.2, 4), i * 140);
+    }, 500); }
   }
 
   // ---------------------------------------------------------------- collision
@@ -717,12 +764,16 @@ export class Overworld {
     // gravity
     if (!this.grounded) {
       this.vy -= GRAV * dt; this.airY += this.vy * dt;
-      if (this.airY <= 0) { this.airY = 0; this.vy = 0; this.grounded = true; this.player.userData.land(); Audio.sfx('land'); this.puff(P.x, 0.1, P.z, 0xffffff, 6, 2.6); }
+      if (this.airY <= 0) { this.airY = 0; this.vy = 0; this.grounded = true; this.player.userData.land(); Audio.sfx('land'); this.puff(P.x, 0.1, P.z, 0xffffff, this.peak > 1.6 ? 14 : 6, this.peak > 1.6 ? 3.8 : 2.6); this.peak = 0; }
+      else this.peak = Math.max(this.peak || 0, this.airY);
     }
     this.player.userData.animate(this.t, hs / SPEED, this.airY, dt);
     this.updateBuddy(dt, hs);
     this.dust -= dt;
     if (hs > 7.5 && this.grounded && this.dust <= 0) { this.dust = 0.09; this.puff(P.x, 0.08, P.z, 0xffffff, 1, 0.8, 0.6); }
+    this.tt -= dt;
+    if (this.tt <= 0 && hs > 1.5) { this.tt = 0.07; this.trailFx(Save.data.look.trail, P.x, P.z, this.airY + 0.5); }
+    this.checkIsland(P, frozen);
 
     // NPCs idle + face player when near
     for (const n of this.npcs) {
@@ -739,7 +790,7 @@ export class Overworld {
       if ((P.x - c.mesh.position.x) ** 2 + (P.z - c.mesh.position.z) ** 2 < 1.1 && this.airY < 2) {
         c.taken = true; c.mesh.visible = false;
         Save.data.coinsTaken.push(c.i); Save.addCoins(1);
-        Audio.sfx('coin'); UI.setHud({ coins: Save.data.coins }); this.puff(c.mesh.position.x, 1, c.mesh.position.z, 0xffd84a, 8, 2.2, 3);
+        Audio.sfx('coin'); UI.setHud({ coins: Save.data.coins }); this.puff(c.mesh.position.x, 1, c.mesh.position.z, 0xffd84a, 8, 2.2, 3); this.puff(c.mesh.position.x, 1.4, c.mesh.position.z, 0xffffff, 5, 1.4, 4.5);
       }
     }
 

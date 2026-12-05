@@ -176,3 +176,26 @@ body.lefty .act.b{left:auto;right:0}
 #a2hs{margin-top:10px;background:rgba(255,255,255,.9);border-radius:18px;padding:10px 12px;font-size:15px;font-weight:600;color:var(--ink);display:flex;align-items:center;gap:10px;box-shadow:0 3px 0 #e3b9d2}
 #a2hs.hidden{display:none}
 #a2hs .btn{padding:8px 12px;font-size:15px;white-space:nowrap}
+
+/* social: chat, gifts, game picker */
+#social{position:fixed;inset:0;z-index:46;pointer-events:none}
+#social.hidden{display:none}
+#social .shop-head{padding-bottom:2px}
+.soc-tabs{flex:1;display:flex;gap:6px}
+.soc-tabs button{flex:1;padding:8px 4px;border-radius:14px;background:#fff0f7;border:0;font-weight:700;font-size:14px;color:#9b4f86}
+.soc-tabs button.on{background:var(--hot);color:#fff}
+.soc-body{padding:6px 14px 14px;overflow-y:auto}
+.soc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;margin-bottom:8px}
+.soc-q{padding:10px 6px;border-radius:14px;background:#fff7fb;border:0;box-shadow:0 3px 0 #f1c3dc;font-weight:700;font-size:14px;color:#6a2a63}
+.soc-q.big{font-size:15px;padding:14px 6px}
+.soc-q:active{transform:translateY(2px);box-shadow:0 1px 0 #f1c3dc}
+.soc-q[disabled]{opacity:.4}
+.soc-row{display:flex;gap:8px;margin-top:6px}
+.soc-row input{flex:1;min-width:0;padding:10px 12px;border-radius:14px;border:3px solid #ffd6ea;font:inherit;font-size:16px;color:#6a2a63}
+.soc-send{padding:0 16px;border-radius:14px;border:0;background:var(--hot);color:#fff;font-weight:700;box-shadow:0 3px 0 #c93a7e}
+.soc-empty{grid-column:1/-1;color:#9b4f86;font-size:14px;padding:6px}
+#banner{position:fixed;left:50%;top:calc(var(--sat) + 120px);transform:translateX(-50%);z-index:31;pointer-events:none;text-align:center;font-weight:700;color:#fff;text-shadow:0 3px 0 rgba(160,40,110,.55);font-size:26px;white-space:nowrap}
+#banner small{display:block;font-size:13px;letter-spacing:2px;text-transform:uppercase;opacity:.9}
+#banner.hidden{display:none}
+#banner.show{animation:bannerin 2.6s ease both}
+@keyframes bannerin{0%{opacity:0;transform:translate(-50%,-14px) scale(.9)}15%{opacity:1;transform:translate(-50%,0) scale(1)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-6px)}}

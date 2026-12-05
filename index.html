@@ -39,7 +39,14 @@
   <canvas id="wmap" width="100" height="130"></canvas>
 </div>
 
-<div id="emotes" class="hidden"><button data-e="❤️">❤️</button><button data-e="👋">👋</button><button data-e="🎉">🎉</button><button data-e="📍">📍</button></div>
+<div id="emotes" class="hidden"><button data-e="❤️">❤️</button><button data-e="👋">👋</button><button data-e="🎉">🎉</button><button data-e="📍">📍</button><button data-act="chat" aria-label="Chat">💬</button><button data-act="gift" aria-label="Gifts">🎁</button><button data-act="games" aria-label="Games">🎮</button></div>
+<div id="banner" class="hidden"></div>
+<div id="social" class="hidden">
+  <div class="shop-sheet">
+    <div class="shop-head"><span class="soc-tabs"><button data-tab="chat">💬 Chat</button><button data-tab="gift">🎁 Gifts</button><button data-tab="games">🎮 Games</button></span><button id="socialClose" class="round" aria-label="Close">✕</button></div>
+    <div class="soc-body scroll"></div>
+  </div>
+</div>
 
 <div id="shop" class="hidden">
   <div class="shop-sheet">
@@ -119,7 +126,7 @@
     <button class="btn" id="btnSettings" style="margin-top:10px">Settings</button>
     <div id="a2hs" class="hidden"><span>Tip: tap <b>Share</b> then <b>Add to Home Screen</b> to play full-screen!</span><button class="btn" id="a2hsOk">Got it</button></div>
     <div class="loading" id="loading">Loading…</div>
-    <div class="ver">v0.4</div>
+    <div class="ver">v0.5</div>
   </div>
 </div>
 

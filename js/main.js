@@ -12,6 +12,7 @@ import { CupcakeCatch } from './games/cupcakeCatch.js';
 import { SkyHop } from './games/skyHop.js';
 import { Net } from './net/net.js';
 import { Lobby } from './net/lobby.js';
+import { Social } from './net/social.js';
 import { initIcons } from './engine/icons.js';
 import { Settings } from './engine/settings.js';
 import { initWake } from './engine/wake.js';
@@ -128,7 +129,11 @@ class Game {
     };
     $('btnFriend').onclick = () => { if (!this.mp && !this.busy && !UI.modal) this.openLobby('coop', true); };
     $('btnPause').onclick = () => this.pause();
-    $('emotes').onclick = e => { const b = e.target.closest('button'); if (b && !UI.modal) this.world.sendEmote(b.dataset.e); };
+    $('emotes').onclick = e => {
+      const b = e.target.closest('button'); if (!b || UI.modal) return;
+      if (b.dataset.act) Social.open(b.dataset.act === 'games' ? 'games' : b.dataset.act); else this.world.sendEmote(b.dataset.e);
+    };
+    Social.init(this);
     $('btnMute').onclick = () => { const m = Audio.toggleMute(); $('btnMute').textContent = m ? '🔇' : '🔊'; };
     $('btnMute').textContent = Audio.muted ? '🔇' : '🔊';
     $('pause').addEventListener('click', e => {
@@ -430,6 +435,9 @@ class Game {
       case 'resync': if (m && m.lost) this.doResync(!!msg.roam); break;
       case 'prog': this.mergeStars(msg.stars); break;
       case 'w': case 'em': this.world.onNet(msg); break;
+      case 'chat': Social.onChat(msg); break;
+      case 'gift': Social.onGift(msg); break;
+      case 'look': if (msg.look && typeof msg.look === 'object') { this.oppLook = msg.look; if (this.state === 'world') this.world.setBuddyLook(msg.look); } break;
       case 'go': if (m) this.mpGo(msg.i, msg.seed); break;
       case 'intro': if (m) this.mpToIntro(msg.i); break;
       case 'over': if (m) this.mpOver(); break;
@@ -568,7 +576,12 @@ class Game {
     UI.toast(`${this.oppName || 'Your friend'} shared ${got} ⭐ with you!`, 3000);
   }
 
+  // ids of every minigame the player has unlocked (frost games open with the castle stars)
+  unlockedGameIds() { return [...BASE_IDS, ...(Save.starCount() >= TOTAL_STARS ? Object.keys(FROST) : [])]; }
+  gameInfo(id) { return MINIGAMES[id]; }
+
   roamPlay(id) {
+    if (!(id in MINIGAMES) || !this.unlockedGameIds().includes(id)) return;
     const m = this.mp; if (!m || !Net.connected) return;
     const msg = { t: 'start', mode: m.mode, ids: [id], roam: true };
     Net.send(msg); this.beginMP(msg, m.isHost);
@@ -658,6 +671,7 @@ class Game {
   leaveMP(notify) {
     if (notify && Net.connected) Net.send({ t: 'bye' });
     const adv = !!(this.mp && this.mp.adv);
+    Social.hide(); UI.modal = false;
     Net.close(); Lobby.hide(); this.mp = null; this.oppLook = null; this.oppName = ''; this.world.buddyOn(null); UI.closeDialog();
     UI.hideResults(); $('pause').classList.add('hidden'); this.paused = false;
     const go = async () => {

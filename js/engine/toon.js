@@ -113,6 +113,31 @@ export function makePuffling(opts = {}) {
   } else if (hat === 'helmet') {
     const dome = mesh(GEO.sph, toon(hatColor), 0.5, 0.36, 0.48); dome.position.set(0, 0.12, -0.03); headG.add(dome);
     const stripe = mesh(GEO.box, toon(PAL.white), 0.08, 0.05, 0.98); stripe.position.set(0, 0.47, -0.03); headG.add(stripe);
+  } else if (hat === 'halo') {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.035, 8, 24), toon(PAL.gold, { emissive: 0x6a5000 })); ring.rotation.x = Math.PI / 2; ring.position.y = 0.62; headG.add(ring);
+    root.userData.halo = ring;
+  } else if (hat === 'tophat') {
+    const brim = mesh(GEO.cyl, toon(PAL.ink), 0.36, 0.03, 0.36); brim.position.y = 0.4; headG.add(brim);
+    const tube = mesh(GEO.cyl, toon(PAL.ink), 0.22, 0.34, 0.22); tube.position.y = 0.58; headG.add(tube);
+    const band = mesh(GEO.cyl, toon(hatColor), 0.225, 0.07, 0.225); band.position.y = 0.46; headG.add(band);
+  } else if (hat === 'flower') {
+    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; const pt = mesh(GEO.sph, toon(PAL.white), 0.09, 0.06, 0.05); pt.position.set(0.24 + Math.cos(a) * 0.1, 0.4 + Math.sin(a) * 0.1, 0.12); headG.add(pt); }
+    const c = mesh(GEO.sphLo, toon(PAL.butter), 0.06); c.position.set(0.24, 0.4, 0.14); headG.add(c);
+  } else if (hat === 'headphones') {
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.04, 6, 24, Math.PI), toon(PAL.ink)); band.position.y = 0.05; band.rotation.z = 0; headG.add(band);
+    for (const sd of [-1, 1]) { const cup = mesh(GEO.cyl, toon(hatColor), 0.12, 0.1, 0.12); cup.rotation.z = Math.PI / 2; cup.position.set(sd * 0.47, 0.05, 0); headG.add(cup); }
+  } else if (hat === 'wizard') {
+    const brim = mesh(GEO.cyl, toon(PAL.grape), 0.44, 0.03, 0.44); brim.position.y = 0.36; headG.add(brim);
+    const cone = mesh(GEO.cone, toon(PAL.grape), 0.3, 0.6, 0.3); cone.position.y = 0.68; cone.rotation.z = 0.12; headG.add(cone);
+    const star = mesh(GEO.sphLo, toon(PAL.gold, { emissive: 0x6a5000 }), 0.06); star.position.set(0.0, 0.5, 0.29); headG.add(star);
+  } else if (hat === 'beanie') {
+    const dome = mesh(GEO.sph, toon(0x9fd8ff), 0.47, 0.3, 0.46); dome.position.set(0, 0.2, -0.02); headG.add(dome);
+    const cuff = mesh(GEO.cyl, toon(PAL.white), 0.48, 0.09, 0.46); cuff.position.set(0, 0.12, -0.02); headG.add(cuff);
+    const pom = mesh(GEO.sph, toon(PAL.white), 0.12); pom.position.y = 0.52; headG.add(pom);
+  } else if (hat === 'antenna') {
+    const stem = mesh(GEO.cyl, toon(PAL.ink), 0.015, 0.3, 0.015); stem.position.y = 0.58; headG.add(stem);
+    const bulb = mesh(GEO.sph, toon(PAL.lime, { emissive: 0x2a6a10 }), 0.07); bulb.position.y = 0.76; headG.add(bulb);
+    root.userData.antenna = bulb;
   } else if (hat === 'bow') {
     for (const s of [-1, 1]) {
       const loop = mesh(GEO.sph, toon(hatColor), 0.13, 0.09, 0.07); loop.position.set(s * 0.12, 0.42, 0.05); loop.rotation.z = s * 0.4; headG.add(loop);
@@ -136,6 +161,9 @@ export function makePuffling(opts = {}) {
       feetArr.forEach((f, i) => { f.position.z = 0.03 + Math.sin(ph + i * Math.PI) * 0.12 * walk; f.position.y = 0.07 + Math.max(0, Math.sin(ph + i * Math.PI)) * 0.06 * walk; });
       arms.forEach((a, i) => { a.position.z = 0.05 - Math.sin(ph + i * Math.PI) * 0.08 * walk; a.position.y = 0.5 + (airY > 0.05 ? 0.12 : 0); });
       headG.rotation.z = Math.sin(ph * 0.5) * 0.06 * walk;
+      const ud = root.userData;
+      if (ud.halo) { ud.halo.position.y = 0.62 + Math.sin(t * 3) * 0.025; ud.halo.rotation.z = Math.sin(t * 2) * 0.12; }
+      if (ud.antenna) { ud.antenna.position.x = Math.sin(t * 4) * 0.04; ud.antenna.scale.setScalar(1 + Math.sin(t * 6) * 0.15); }
       landSquash = Math.max(0, landSquash - dt * 5);
       const sq = Math.sin(landSquash * Math.PI) * 0.18;
       rig.scale.set(1 + sq, 1 - sq, 1 + sq);

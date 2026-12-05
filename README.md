@@ -99,3 +99,14 @@ Screen stays awake while playing (`js/engine/wake.js`). Settings (title screen o
 
 ## World 2: Frosty Flurry Isles
 Open the Star Castle (all 6 stars) and follow the new bridge behind it north to **Flurry Landing**. Five snowy islands, each a frosty remix of a World 1 game, unlock in order with ⭐ 6 through 10 (11 stars total): Icy Raceway (steering slides), Snowball Smash (ice floor, faster crumble), Cocoa Cove (faster treats, tougher rival), Icicle Hop (faster road, 2 hearts), Crystal Garden (sharper CPU, faster blocks). The sky turns frosty and snow falls as you walk north, and the minimap switches to the north view. Frost rules live behind `game.frost` in each game file; the islands and gates are plain data (`ISLANDS`/`BRIDGES` in `js/world/overworld.js`), so World 3 is the same recipe. Co-op roaming and pooled stars work here too, and the frosty games show up in Play a Game once the castle is open.
+
+## v0.5 – Co-op social + more style
+- **Roam bar (co-op):** 💬 chat, 🎁 gifts, 🎮 games sit next to the emotes.
+  - **Chat:** 12 quick phrases or type up to 28 characters. Shows as a speech bubble over the Puffling in the world, and as a toast during minigames and votes. Text is cleaned and rate-limited.
+  - **Gifts:** share any hat, fur color or trail you own (you keep yours), or send 5/10/25 coins.
+  - **Games:** start any unlocked minigame together from anywhere in the world (frost games unlock with the castle stars).
+- **New hats:** Daisy, Headphones, Antenna, Frost Beanie, Halo, Top Hat, Wizard Hat.
+- **New fur colors:** Snowball, Coral, Lime, Cocoa, Midnight.
+- **Trails:** Sparkles, Hearts, Snowflakes, Stars, Bubbles (Boutique → Trails). Your friend sees yours.
+- Friends see outfit changes live.
+- **Polish:** "Now entering…" island banners, bigger landing dust from high jumps, coin sparkles, gate-opening bursts, animated halo and antenna.
