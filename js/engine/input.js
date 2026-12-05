@@ -20,7 +20,7 @@ export const Input = {
     this._base = base; this._knob = knob;
 
     zone.addEventListener('pointerdown', e => {
-      if (this._joyId !== null) return;
+      if (this._joyId !== null) this.releaseStick();   // a stale/lost touch must never block a new one
       this._joyId = e.pointerId;
       zone.setPointerCapture(e.pointerId);
       const r = zone.getBoundingClientRect();
@@ -38,16 +38,20 @@ export const Input = {
       this._setKnob(dx, dy);
       this._touch.x = dx / RADIUS; this._touch.y = -dy / RADIUS;
     };
-    const endJoy = e => {
-      if (e.pointerId !== this._joyId) return;
-      this._joyId = null; this._touch.x = 0; this._touch.y = 0;
-      base.classList.remove('active');
-      base.style.left = ''; base.style.right = ''; base.style.top = ''; base.style.bottom = '';
-      this._setKnob(0, 0);
-    };
+    const endJoy = e => { if (e.pointerId === this._joyId) this.releaseStick(); };
     zone.addEventListener('pointermove', moveJoy);
     zone.addEventListener('pointerup', endJoy);
     zone.addEventListener('pointercancel', endJoy);
+    zone.addEventListener('lostpointercapture', endJoy);
+    // iOS can drop a touch without telling the element (calls, app switches, rotation, edge swipes).
+    // Listen globally and release everything whenever the page changes state or no fingers remain.
+    addEventListener('pointerup', endJoy, true);
+    addEventListener('pointercancel', endJoy, true);
+    const releaseTouches = e => { if (!e.touches || e.touches.length === 0) this.releaseAll(); };
+    document.addEventListener('touchend', releaseTouches, true);
+    document.addEventListener('touchcancel', () => this.releaseAll(), true);
+    document.addEventListener('visibilitychange', () => this.releaseAll());
+    for (const ev of ['pagehide', 'pageshow', 'orientationchange', 'resize', 'focus']) addEventListener(ev, () => this.releaseAll());
 
     this.bindButton(document.getElementById('btnA'), 'a');
     this.bindButton(document.getElementById('btnB'), 'b');
@@ -64,7 +68,7 @@ export const Input = {
       const btn = keyMap[e.key] || keyMap[e.key.toLowerCase?.()];
       if (btn) this.down[btn] = false;
     });
-    addEventListener('blur', () => { this._keys.clear(); this.down.a = this.down.b = false; });
+    addEventListener('blur', () => this.releaseAll());
 
     // Stop iOS rubber-banding / double-tap zoom
     document.addEventListener('touchmove', e => { if (e.target.closest && e.target.closest('.scroll')) return; e.preventDefault(); }, { passive: false });
@@ -79,6 +83,19 @@ export const Input = {
     el.addEventListener('pointerup', off);
     el.addEventListener('pointercancel', off);
     el.addEventListener('pointerleave', off);
+  },
+
+  releaseStick() {
+    this._joyId = null; this._touch.x = 0; this._touch.y = 0;
+    if (!this._base) return;
+    this._base.classList.remove('active');
+    this._base.style.left = ''; this._base.style.right = ''; this._base.style.top = ''; this._base.style.bottom = '';
+    this._setKnob(0, 0);
+  },
+  releaseAll() {
+    this.releaseStick(); this._keys.clear();
+    this.down.a = this.down.b = false; this.pressed.a = this.pressed.b = false;
+    for (const id of ['btnA', 'btnB']) { const el = document.getElementById(id); el && el.classList.remove('down'); }
   },
 
   _setKnob(dx, dy) { this._knob.style.transform = `translate(${dx}px,${dy}px)`; },
@@ -99,10 +116,7 @@ export const Input = {
   // call once per frame after game logic
   endFrame() { this.pressed.a = false; this.pressed.b = false; },
 
-  reset() {
-    this.pressed.a = this.pressed.b = false;
-    this.down.a = this.down.b = false;
-  },
+  reset() { this.releaseAll(); },
 
   // mode: 'world' | 'stick' (joystick + buttons) | 'none'
   setMode(mode, labels = {}) {

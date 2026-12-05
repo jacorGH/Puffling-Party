@@ -24,18 +24,19 @@ export const Social = {
     $('socialClose').onclick = () => this.close();
     el.querySelector('.soc-tabs').onclick = e => { const b = e.target.closest('button[data-tab]'); if (b) { Audio.sfx('click'); this.show(b.dataset.tab); } };
     el.querySelector('.soc-body').onclick = e => this.onBody(e);
-    el.querySelector('.soc-body').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'chatIn') this.sendTyped(); });
+    el.querySelector('.soc-body').addEventListener('keydown', e => { if (e.key === 'Enter') { if (e.target.id === 'chatIn') this.sendTyped(); else if (e.target.id === 'nameIn') this.saveName(); } });
   },
 
   get live() { return this.game.mp && this.game.net.connected; },
-  open(tab = 'chat') {
-    if (!this.live || UI.modal) return;
-    UI.modal = true; $('social').classList.remove('hidden'); this.show(tab);
+  open(tab = 'chat', force = false) {
+    if (!this.live || (UI.modal && !force)) return;
+    this._prevModal = UI.modal; UI.modal = true; $('social').classList.remove('hidden'); this.show(tab);
   },
   close() {
     if ($('social').classList.contains('hidden')) return;
     $('social').classList.add('hidden'); Audio.sfx('click');
-    setTimeout(() => { UI.modal = false; }, 80);
+    const keep = this._prevModal; this._prevModal = false;
+    setTimeout(() => { UI.modal = keep; }, 80);
   },
   hide() { $('social').classList.add('hidden'); },
 
@@ -46,7 +47,9 @@ export const Social = {
     const who = g.oppName || 'your friend';
     if (tab === 'chat') {
       body.innerHTML = `<div class="soc-grid">${QUICK.map(q => `<button class="soc-q" data-q="${q}">${q}</button>`).join('')}</div>
-        <div class="soc-row"><input id="chatIn" maxlength="${MAX_CHAT}" placeholder="Type a message…" autocomplete="off" enterkeyhint="send"><button class="soc-send" data-act="send">Send</button></div>`;
+        <div class="soc-row"><input id="chatIn" maxlength="${MAX_CHAT}" placeholder="Type a message…" autocomplete="off" enterkeyhint="send"><button class="soc-send" data-act="send">Send</button></div>
+        <div class="shop-title">Your name</div>
+        <div class="soc-row"><input id="nameIn" maxlength="12" placeholder="Your name" value="${cleanText(Save.data.name, 12)}" autocomplete="off" enterkeyhint="done"><button class="soc-send" data-act="name">Save</button></div>`;
     } else if (tab === 'gift') {
       const items = [];
       for (const kind in ITEM_LISTS) for (const it of ITEM_LISTS[kind]) {
@@ -68,17 +71,30 @@ export const Social = {
     const g = this.game, b = e.target.closest('button'); if (!b || !this.live) return;
     if (b.dataset.q) this.sendChat(b.dataset.q);
     else if (b.dataset.act === 'send') this.sendTyped();
+    else if (b.dataset.act === 'name') this.saveName();
     else if (b.dataset.gk) this.sendGift({ t: 'gift', k: b.dataset.gk, id: b.dataset.gid });
     else if (b.dataset.coins) this.sendGift({ t: 'gift', k: 'coins', n: +b.dataset.coins });
     else if (b.dataset.game) { this.close(); g.roamPlay(b.dataset.game); }
   },
 
+  saveName() {
+    const i = $('nameIn'); if (!i || !this.live) return;
+    const n = cleanText(i.value, 12); if (!n) { UI.toast('Type a name first'); return; }
+    Save.data.name = n; Save.write(); this.game.net.send({ t: 'name', name: n });
+    UI.toast(`You're now ${n}! ✨`); Audio.sfx('unlock'); this.close();
+  },
+  onName(msg) {
+    const n = cleanText(msg && msg.name, 12); if (!n) return;
+    const old = this.game.oppName; this.game.oppName = n;
+    this.game.world.setBuddyName(n);
+    if (old && old !== n) UI.toast(`${old} is now ${n}`, 2500);
+  },
   sendTyped() { const i = $('chatIn'); if (!i) return; const v = i.value; i.value = ''; this.sendChat(v); },
   sendChat(raw) {
     const m = cleanText(raw); if (!m || !this.live) return;
     const now = performance.now(); if (now - this._lastOut < 500) return; this._lastOut = now;
     this.game.net.send({ t: 'chat', m });
-    this.game.world.say(m, this.game.world.player, false);
+    if (this.game.state === 'world') this.game.world.say(m, this.game.world.player, false); else UI.toast(`You: ${m}`, 1800);
     this.close();
   },
   onChat(msg) {

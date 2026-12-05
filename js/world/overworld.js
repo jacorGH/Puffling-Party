@@ -574,12 +574,17 @@ export class Overworld {
     for (const E of this.emotes) E.sp.material.dispose();
     this.emotes = [];
     if (!look) { document.getElementById('emotes').classList.add('hidden'); return; }
+    this.buddyLookData = look;
     this.buddyTrail = TRAILS.some(t => t.id === look.trail) ? look.trail : 'none'; this.buddyName = name;
     this.buddy = makePuffling(lookOpts(look));
     this.buddy.position.set(0, 0, 10); this.bt = { x: 0, z: 10, r: 0, a: 0, m: 0 };
     const tag = makeLabel(name || 'Friend', { scale: 0.7, bg: '#d9f1ff', border: '#7cc8ff', fg: '#2a5a8a' }); tag.position.y = 2.5; this.buddy.add(tag);
     this.scene.add(this.buddy);
     document.getElementById('emotes').classList.remove('hidden');
+  }
+  setBuddyName(name) {
+    if (!this.buddy) return;
+    this.buddyName = name; this.setBuddyLook(this.buddyLookData);
   }
   setBuddyLook(look) {
     if (!this.buddy) return;

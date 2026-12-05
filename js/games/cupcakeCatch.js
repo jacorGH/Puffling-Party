@@ -6,7 +6,7 @@ import { roundRect, seededRandom } from '../engine/toon.js';
 const DUR = 45;
 const GOOD = [{ e: '🧁', p: 1, w: 34 }, { e: '🍪', p: 1, w: 22 }, { e: '🍬', p: 1, w: 18 }, { e: '🍩', p: 2, w: 16 }, { e: '🌟', p: 5, w: 5 }];
 const BAD = [{ e: '🥦', p: -3 }, { e: '🍋', p: -2 }];
-const GW = GOOD.reduce((a, g) => a + g.w, 0);
+const TWISTS = [{ n: 'Classic' }, { n: 'Golden Hour', star: 4 }, { n: 'Veggie Patch', bad: 0.1 }, { n: 'Sugar Rush', spd: 1.25, spawn: 0.8 }];
 
 export class CupcakeCatch {
   constructor(game) { this.game = game; this.uses3D = false; this.paused = false; }
@@ -19,7 +19,9 @@ export class CupcakeCatch {
     this.score = 0; this.combo = 0; this.timeLeft = DUR; this.elapsed = 0; this.items = []; this.pops = [];
     this.spawnT = 0.6; this.stun = 0; this.running = false; this.over = false; this.shake = 0;
     this.mp = this.game.mp || null;
-    this.rng = seededRandom(this.mp ? this.mp.seed : (Math.random() * 1e9) | 0);
+    const sd = this.mp ? this.mp.seed : (Math.random() * 1e9) | 0;
+    this.rng = seededRandom(sd);
+    this.tw = TWISTS[sd % TWISTS.length];
     this.rivalName = this.game.frost ? 'Cocoa' : 'Sprinkles';
     this.rivalFinal = (this.game.frost ? 68 : 52) + Math.floor(Math.random() * 14);
     this.goal = 105 + (this.mp ? this.mp.seed % 15 : Math.floor(Math.random() * 15));   // co-op team target
@@ -33,18 +35,22 @@ export class CupcakeCatch {
     this.resize(innerWidth, innerHeight);
     this.bx = this.tx = this.w / 2;
     Audio.music('puzzle');
-    UI.countdown().then(() => { this.running = true; });
+    UI.countdown().then(() => { this.running = true; if (this.tw.n !== 'Classic') UI.toast(`Twist: ${this.tw.n}!`, 2200); });
   }
 
   rivalScore() { return Math.max(0, Math.round(this.rivalFinal * (this.elapsed / DUR) + Math.sin(this.elapsed * 1.3) * 1.5)); }
 
   spawn() {
-    const bad = this.rng() < (this.game.frost ? Math.min(0.36, 0.2 + this.elapsed * 0.005) : Math.min(0.28, 0.14 + this.elapsed * 0.004));
+    const base = this.game.frost ? Math.min(0.36, 0.2 + this.elapsed * 0.005) : Math.min(0.28, 0.14 + this.elapsed * 0.004);
+    const bad = this.rng() < base + (this.tw.bad || 0);
     let it;
     if (bad) it = BAD[Math.floor(this.rng() * BAD.length)];
-    else { let r = this.rng() * GW; it = GOOD[0]; for (const g of GOOD) { r -= g.w; if (r <= 0) { it = g; break; } } }
+    else {
+      const wt = g => g.w * (g.p >= 5 ? (this.tw.star || 1) : 1); let r = this.rng() * GOOD.reduce((a, g) => a + wt(g), 0); it = GOOD[0];
+      for (const g of GOOD) { r -= wt(g); if (r <= 0) { it = g; break; } }
+    }
     const m = this.w < 500 ? 22 : 40;
-    this.items.push({ ...it, bad, x: m + this.rng() * (this.w - m * 2), y: -30, rot: (this.rng() - 0.5) * 0.6, spin: (this.rng() - 0.5) * 2, vy: this.h * (this.game.frost ? 1.12 : 1) * (0.3 + this.elapsed * 0.006) * (0.9 + this.rng() * 0.25) });
+    this.items.push({ ...it, bad, x: m + this.rng() * (this.w - m * 2), y: -30, rot: (this.rng() - 0.5) * 0.6, spin: (this.rng() - 0.5) * 2, vy: this.h * (this.tw.spd || 1) * (this.game.frost ? 1.12 : 1) * (0.3 + this.elapsed * 0.006) * (0.9 + this.rng() * 0.25) });
   }
 
   pop(x, y, text, col) { this.pops.push({ x, y, text, col, t: 0.9 }); }
@@ -63,7 +69,7 @@ export class CupcakeCatch {
     this.bx = Math.max(this.bw / 2, Math.min(this.w - this.bw / 2, this.bx));
     // spawn
     this.spawnT -= dt;
-    if (this.spawnT <= 0) { this.spawn(); this.spawnT = Math.max(0.36, 0.78 - this.elapsed * 0.009) * (0.8 + this.rng() * 0.4); }
+    if (this.spawnT <= 0) { this.spawn(); this.spawnT = Math.max(0.36, 0.78 - this.elapsed * 0.009) * (0.8 + this.rng() * 0.4) * (this.tw.spawn || 1); }
     // items
     for (const it of this.items) {
       it.y += it.vy * dt; it.rot += it.spin * dt;

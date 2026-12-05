@@ -110,3 +110,9 @@ Open the Star Castle (all 6 stars) and follow the new bridge behind it north to 
 - **Trails:** Sparkles, Hearts, Snowflakes, Stars, Bubbles (Boutique → Trails). Your friend sees yours.
 - Friends see outfit changes live.
 - **Polish:** "Now entering…" island banners, bigger landing dust from high jumps, coin sparkles, gate-opening bursts, animated halo and antenna.
+
+## v0.6
+- **Joystick fix:** the stick can no longer get stuck. It releases on any touch cancel, app switch, call, rotation or resize, and a new touch always takes over a stale one.
+- **Rename anytime:** in the 💬 panel (world) or the "Chat & name" button on the vote screen. Your friend's tag updates live.
+- **New arcade minigames:** 🫧 Bubble Pop (reflex tapping) and 🃏 Memory Match (pairs, streaks, time bonus). They appear in free play, party mode, the co-op/VS vote and the roam game picker. They give coins but no stars.
+- **Twists:** every round of Bubble Pop, Memory Match and Cupcake Catch gets a random twist (Rainbow Rush, Bomb Squad, Tiny Bubbles, Big Board, Shuffle!, Golden Hour, Veggie Patch, Sugar Rush). In co-op/VS both players get the same twist.

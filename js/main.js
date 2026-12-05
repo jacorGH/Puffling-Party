@@ -9,6 +9,8 @@ import { BlockBattle } from './games/blockBattle.js';
 import { Speedway } from './games/speedway.js';
 import { BumperBowl } from './games/bumperBowl.js';
 import { CupcakeCatch } from './games/cupcakeCatch.js';
+import { BubblePop } from './games/bubblePop.js';
+import { MemoryMatch } from './games/memoryMatch.js';
 import { SkyHop } from './games/skyHop.js';
 import { Net } from './net/net.js';
 import { Lobby } from './net/lobby.js';
@@ -46,6 +48,15 @@ const MINIGAMES = {
     rematch: 'Race down the sky road again? Hop to it!',
   },
 };
+// Arcade games: no island or star, but playable in free play, parties and every co-op / VS session
+const ARCADE_DEFS = {
+  bubble: { cls: BubblePop, host: 'Bobo', title: 'Bubble Pop', icon: '🫧', arcade: true, tip: 'Tap bubbles, skip the 💣, chain combos!',
+    intro: ["Blub blub! I'm Bobo the bubble-blower!", 'Tap bubbles before they float away. Small ones are worth more, golden stars are worth 5, and 💣 bubbles cost you points!', 'Pop without missing to build a combo. Each round has a random twist!'], rematch: 'More bubbles? I have a whole bath full!' },
+  memory: { cls: MemoryMatch, host: 'Mimi', title: 'Memory Match', icon: '🃏', arcade: true, tip: 'Match pairs, chain streaks, beat the clock!',
+    intro: ["Hi hi! I'm Mimi the memory mouse!", 'Flip two cards to find a pair. Chain matches for streak bonuses, and leftover time is bonus points. Wrong flips cost 2.', 'Watch out: some rounds have a bigger board or shuffle the cards!'], rematch: 'Another round of pairs? I never forget!' },
+};
+for (const id in ARCADE_DEFS) MINIGAMES[id] = ARCADE_DEFS[id];
+const ARCADE_IDS = Object.keys(ARCADE_DEFS);
 // World 2: the same five games with frostier rules (see each game's `game.frost` checks)
 const FROST = {
   racer2:  { base: 'racer',  cls: Speedway,     host: 'Skater Skye', title: 'Frosty Speedway', icon: '🏎️', tip: 'Ice makes steering slidey. Steer early!',
@@ -62,7 +73,7 @@ const FROST = {
 for (const id in FROST) MINIGAMES[id] = { ...FROST[id], frost: true };
 const BASE_IDS = ['puzzle', 'racer', 'arena', 'catch', 'hop'];
 const PARTY_ROUNDS = 3;
-const MP_VS = ['puzzle', 'catch', 'hop', 'arena', 'racer'], MP_COOP = ['catch', 'hop', 'arena', 'racer'];
+const MP_VS = ['puzzle', 'catch', 'hop', 'arena', 'racer', ...ARCADE_IDS], MP_COOP = ['catch', 'hop', 'arena', 'racer', ...ARCADE_IDS];
 const shuffle = a => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
 
 class Game {
@@ -218,7 +229,7 @@ class Game {
     let newStar = false;
     const bonus = result.bonusCoins || 0;
     if (result.win) {
-      newStar = Save.giveStar(id);
+      newStar = !MINIGAMES[id].arcade && Save.giveStar(id);
       Save.addCoins(10 + bonus);
       reward = newStar ? `<span class="bigstar">⭐</span>Star get! (${Save.starCount()}/${ALL_STARS}) · +${10 + bonus} coins` : `+${10 + bonus} coins`;
     } else { Save.addCoins(2 + bonus); reward = `+${2 + bonus} coins${bonus ? '' : ' for trying!'}`; }
@@ -258,7 +269,7 @@ class Game {
     UI.results({
       title: 'Play a game', sub: 'Pick any minigame', reward: '',
       buttons: [
-        ...[...BASE_IDS, ...(Save.starCount() >= TOTAL_STARS ? Object.keys(FROST) : [])].map(id => ({ label: `${MINIGAMES[id].icon} ${MINIGAMES[id].title}`, cb: () => this.startMinigame(id) })),
+        ...[...BASE_IDS, ...ARCADE_IDS, ...(Save.starCount() >= TOTAL_STARS ? Object.keys(FROST) : [])].map(id => ({ label: `${MINIGAMES[id].icon} ${MINIGAMES[id].title}`, cb: () => this.startMinigame(id) })),
         { label: 'Back', cb: () => { this.free = false; } },
       ],
     });
@@ -276,7 +287,7 @@ class Game {
     if (this.busy) return;
     this.free = false;
     Audio.unlock(); Audio.sfx('click');
-    const ids = [...BASE_IDS].sort(() => Math.random() - 0.5).slice(0, PARTY_ROUNDS);
+    const ids = [...BASE_IDS, ...ARCADE_IDS].sort(() => Math.random() - 0.5).slice(0, PARTY_ROUNDS);
     this.party = { ids, round: 0, pts: 0 };
     this.busy = true;
     UI.wipe(() => {
@@ -436,6 +447,7 @@ class Game {
       case 'prog': this.mergeStars(msg.stars); break;
       case 'w': case 'em': this.world.onNet(msg); break;
       case 'chat': Social.onChat(msg); break;
+      case 'name': Social.onName(msg); break;
       case 'gift': Social.onGift(msg); break;
       case 'look': if (msg.look && typeof msg.look === 'object') { this.oppLook = msg.look; if (this.state === 'world') this.world.setBuddyLook(msg.look); } break;
       case 'go': if (m) this.mpGo(msg.i, msg.seed); break;
@@ -520,6 +532,7 @@ class Game {
       reward: '',
       buttons: [
         ...m.voteOpts.map(o => ({ label: (m.myVote === o.id ? '✔ ' : '') + o.label, primary: m.myVote === o.id, keep: true, cb: () => this.castVote(o.id) })),
+        { label: '💬 Chat & name', keep: true, cb: () => Social.open('chat', true) },
         { label: 'Leave', keep: true, cb: () => this.confirmLeave() },
       ],
     });
@@ -577,7 +590,7 @@ class Game {
   }
 
   // ids of every minigame the player has unlocked (frost games open with the castle stars)
-  unlockedGameIds() { return [...BASE_IDS, ...(Save.starCount() >= TOTAL_STARS ? Object.keys(FROST) : [])]; }
+  unlockedGameIds() { return [...BASE_IDS, ...ARCADE_IDS, ...(Save.starCount() >= TOTAL_STARS ? Object.keys(FROST) : [])]; }
   gameInfo(id) { return MINIGAMES[id]; }
 
   roamPlay(id) {
@@ -599,7 +612,7 @@ class Game {
     });
     this.busy = false;
     Save.addCoins(coins);
-    if (r && r.win && Save.giveStar(id)) { this.world.refreshGates(true); UI.toast(`⭐ ${Save.starCount()}/${ALL_STARS} stars!`); }
+    if (r && r.win && !MINIGAMES[id].arcade && Save.giveStar(id)) { this.world.refreshGates(true); UI.toast(`⭐ ${Save.starCount()}/${ALL_STARS} stars!`); }
     else UI.toast(`+${coins} coins`);
     UI.setHud({ stars: Save.starCount(), coins: Save.data.coins });
   }
